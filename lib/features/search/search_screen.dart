@@ -551,6 +551,10 @@ class _SearchScreenState extends State<SearchScreen> {
                                   isFavorite: controller.isFavorite(
                                     item.videoId,
                                   ),
+                                  isWatched: controller.isMediaWatched(
+                                    item.videoId,
+                                  ),
+                                  watchedLabel: strings.watchedTag,
                                   onTap: () => controller.openDetails(
                                     item.videoId,
                                   ),

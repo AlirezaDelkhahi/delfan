@@ -66,12 +66,17 @@ class AppStateController extends ChangeNotifier {
     required ExternalPlayerInterface externalPlayer,
     String? initialWarning,
     bool? supportsExternalPlayers,
+    bool? supportsVlcPlayer,
+    bool? supportsDesktopExternalPlayers,
   }) : _api = api,
        _configStore = configStore,
        _historyStore = historyStore,
        _externalPlayer = externalPlayer,
-       _supportsExternalPlayers =
-           supportsExternalPlayers ?? (!Platform.isAndroid && !Platform.isIOS) {
+       _supportsVlcPlayer =
+           supportsVlcPlayer ?? supportsExternalPlayers ?? (!Platform.isIOS),
+       _supportsDesktopExternalPlayers = supportsDesktopExternalPlayers ??
+           supportsExternalPlayers ??
+           (!Platform.isAndroid && !Platform.isIOS) {
     _config = _configStore.load();
     _continueWatching = _historyStore.loadContinueWatching();
     if (initialWarning != null && initialWarning.isNotEmpty) {
@@ -83,7 +88,8 @@ class AppStateController extends ChangeNotifier {
   final ConfigStoreInterface _configStore;
   final HistoryStoreInterface _historyStore;
   final ExternalPlayerInterface _externalPlayer;
-  final bool _supportsExternalPlayers;
+  final bool _supportsVlcPlayer;
+  final bool _supportsDesktopExternalPlayers;
 
   late DelfanConfig _config;
   AppSection _currentSection = AppSection.home;
@@ -156,7 +162,10 @@ class AppStateController extends ChangeNotifier {
   ActivePlaybackSession? _activePlayback;
 
   DelfanConfig get config => _config;
-  bool get supportsExternalPlayers => _supportsExternalPlayers;
+  bool get supportsVlcPlayer => _supportsVlcPlayer;
+  bool get supportsDesktopExternalPlayers => _supportsDesktopExternalPlayers;
+  bool get supportsExternalPlayers =>
+      _supportsVlcPlayer || _supportsDesktopExternalPlayers;
   AppStrings get strings => AppStrings(_config.uiLocale);
   bool get isPersian => strings.isFa;
   AppSection get currentSection => _currentSection;
@@ -262,6 +271,10 @@ class AppStateController extends ChangeNotifier {
 
   bool isLinkWatched(String mediaId, String linkId) {
     return _historyStore.isLinkWatched(mediaId, linkId);
+  }
+
+  bool isMediaWatched(String mediaId) {
+    return _historyStore.watchedLinksFor(mediaId).isNotEmpty;
   }
 
   bool isExecutableAvailable(String executableName) {
@@ -840,23 +853,28 @@ class AppStateController extends ChangeNotifier {
   }
 
   Future<void> playWithDefaultPlayer({MediaLink? linkOverride}) async {
-    if (!_supportsExternalPlayers) {
-      startBuiltinPlayback(linkOverride: linkOverride);
-      return;
-    }
     switch (_config.defaultPlayer) {
       case 'vlc':
-        await launchInExternalPlayer(
-          ExternalPlayerTarget.vlc,
-          linkOverride: linkOverride,
-        );
+        if (_supportsVlcPlayer) {
+          await launchInExternalPlayer(
+            ExternalPlayerTarget.vlc,
+            linkOverride: linkOverride,
+          );
+        } else {
+          startBuiltinPlayback(linkOverride: linkOverride);
+        }
       case 'mpv':
-        await launchInExternalPlayer(
-          ExternalPlayerTarget.mpv,
-          linkOverride: linkOverride,
-        );
+        if (_supportsDesktopExternalPlayers) {
+          await launchInExternalPlayer(
+            ExternalPlayerTarget.mpv,
+            linkOverride: linkOverride,
+          );
+        } else {
+          startBuiltinPlayback(linkOverride: linkOverride);
+        }
       case 'custom':
-        if (_config.customPlayerPath.trim().isNotEmpty) {
+        if (_supportsDesktopExternalPlayers &&
+            _config.customPlayerPath.trim().isNotEmpty) {
           await launchInExternalPlayer(
             ExternalPlayerTarget.custom,
             linkOverride: linkOverride,
@@ -938,6 +956,7 @@ class AppStateController extends ChangeNotifier {
         initialPositionSeconds: resumePos,
         recordHistory: true,
       );
+      _historyStore.markLinkWatched(d.videoId, link.id);
       notifyListeners();
     } on Object catch (err) {
       _handleError(err);
@@ -1039,7 +1058,10 @@ class AppStateController extends ChangeNotifier {
     ExternalPlayerTarget target, {
     MediaLink? linkOverride,
   }) async {
-    if (!_supportsExternalPlayers) {
+    final supported = target == ExternalPlayerTarget.vlc
+        ? _supportsVlcPlayer
+        : _supportsDesktopExternalPlayers;
+    if (!supported) {
       startBuiltinPlayback(linkOverride: linkOverride);
       return;
     }

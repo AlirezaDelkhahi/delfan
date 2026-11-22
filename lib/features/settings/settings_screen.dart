@@ -278,31 +278,59 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     catalogTitleLanguageControls,
                   ],
                 ),
-              if (controller.supportsExternalPlayers) ...[
+              if (controller.supportsVlcPlayer ||
+                  controller.supportsDesktopExternalPlayers) ...[
                 const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(child: Text(strings.defaultPlayerLabel)),
-                    DropdownButton<String>(
+                Builder(
+                  builder: (context) {
+                    final allowedPlayerValues = <String>{
+                      'builtin',
+                      if (controller.supportsVlcPlayer) 'vlc',
+                      if (controller.supportsDesktopExternalPlayers) ...[
+                        'mpv',
+                        'custom',
+                      ],
+                    };
+                    final selectedDefaultPlayer =
+                        allowedPlayerValues.contains(cfg.defaultPlayer)
+                            ? cfg.defaultPlayer
+                            : 'builtin';
+                    final dropdown = DropdownButton<String>(
                       key: const ValueKey('settings_default_player_dropdown'),
-                      value: cfg.defaultPlayer,
-                      items: const [
-                        DropdownMenuItem(
+                      isExpanded: isCompact,
+                      value: selectedDefaultPlayer,
+                      items: [
+                        const DropdownMenuItem(
                           value: 'builtin',
-                          child: Text('Built-in (media_kit / libmpv)'),
+                          child: Text(
+                            'Built-in (media_kit / libmpv)',
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                        DropdownMenuItem(
-                          value: 'vlc',
-                          child: Text('VLC Media Player'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'mpv',
-                          child: Text('External mpv'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'custom',
-                          child: Text('Custom Executable'),
-                        ),
+                        if (controller.supportsVlcPlayer)
+                          const DropdownMenuItem(
+                            value: 'vlc',
+                            child: Text(
+                              'VLC Media Player',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        if (controller.supportsDesktopExternalPlayers) ...[
+                          const DropdownMenuItem(
+                            value: 'mpv',
+                            child: Text(
+                              'External mpv',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const DropdownMenuItem(
+                            value: 'custom',
+                            child: Text(
+                              'Custom Executable',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
                       ],
                       onChanged: (val) {
                         if (val != null) {
@@ -312,10 +340,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           );
                         }
                       },
-                    ),
-                  ],
+                    );
+                    if (isCompact) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(strings.defaultPlayerLabel),
+                          const SizedBox(height: 6),
+                          dropdown,
+                        ],
+                      );
+                    }
+                    return Row(
+                      children: [
+                        Expanded(child: Text(strings.defaultPlayerLabel)),
+                        dropdown,
+                      ],
+                    );
+                  },
                 ),
-                if (cfg.defaultPlayer == 'custom') ...[
+                if (controller.supportsDesktopExternalPlayers &&
+                    cfg.defaultPlayer == 'custom') ...[
                   const SizedBox(height: 12),
                   Row(
                     children: [

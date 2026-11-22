@@ -294,5 +294,86 @@ void main() {
       });
       expect(filteredAppDir['LD_LIBRARY_PATH'], '/usr/local/lib');
     });
+
+    test('Android VLC resolves redirects, caches .srt locally, and rejects mpv/custom', () async {
+      String? launchedUrl;
+      String? launchedTitle;
+      String? launchedSubPath;
+      String? launchedSubUrl;
+
+      final mockHttp = MockClient((request) async {
+        expect(request.url.toString(), 'https://subs.example.org/persian.srt');
+        return http.Response.bytes(
+          utf8.encode('1\n00:00:01,000 --> 00:00:03,000\nزیرنویس\n'),
+          200,
+        );
+      });
+
+      final launcher = ExternalPlayerLauncher(
+        httpClient: mockHttp,
+        subtitleTempRoot: tempDir,
+        isAndroidOverride: true,
+        streamUrlResolver: (raw) async {
+          expect(raw, contains('/play.php?id=5'));
+          return 'https://dl.cdn.test/direct_video.mkv?hash=abc';
+        },
+        androidVlcLauncher: ({
+          required String streamUrl,
+          String? title,
+          String? subtitlePath,
+          String? subtitleUrl,
+        }) async {
+          launchedUrl = streamUrl;
+          launchedTitle = title;
+          launchedSubPath = subtitlePath;
+          launchedSubUrl = subtitleUrl;
+        },
+      );
+
+      const link = MediaLink(
+        id: '50',
+        name: '1080p',
+        link: 'http://mirror.test/play.php?id=5',
+        btnPlayOnline: 'TFF',
+        btnPlayVlc: 'TFF',
+      );
+
+      final res = await launcher.launch(
+        target: ExternalPlayerTarget.vlc,
+        link: link,
+        cdn: cdn,
+        subtitleUrl: 'https://subs.example.org/persian.srt',
+        mediaTitle: 'Android\nMovie',
+      );
+
+      expect(res.executable, 'org.videolan.vlc');
+      expect(
+        res.resolvedStreamUrl,
+        'https://dl.cdn.test/direct_video.mkv?hash=abc',
+      );
+      expect(launchedUrl, 'https://dl.cdn.test/direct_video.mkv?hash=abc');
+      expect(launchedTitle, 'Android Movie');
+      expect(launchedSubUrl, 'https://subs.example.org/persian.srt');
+      expect(launchedSubPath, isNotNull);
+      expect(File(launchedSubPath!).existsSync(), isTrue);
+
+      await expectLater(
+        () => launcher.launch(
+          target: ExternalPlayerTarget.mpv,
+          link: link,
+          cdn: cdn,
+        ),
+        throwsA(isA<DelfanException>()),
+      );
+      await expectLater(
+        () => launcher.launch(
+          target: ExternalPlayerTarget.custom,
+          link: link,
+          cdn: cdn,
+          customExecutablePath: '/usr/bin/mpv',
+        ),
+        throwsA(isA<DelfanException>()),
+      );
+    });
   });
 }

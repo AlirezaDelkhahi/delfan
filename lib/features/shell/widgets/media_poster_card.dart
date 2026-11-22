@@ -10,11 +10,15 @@ class MediaPosterCard extends StatelessWidget {
     required this.isFavorite,
     required this.onTap,
     required this.onToggleFavorite,
+    this.isWatched = false,
+    this.watchedLabel = '',
     this.width = 168,
   });
 
   final MediaItem item;
   final bool isFavorite;
+  final bool isWatched;
+  final String watchedLabel;
   final VoidCallback onTap;
   final VoidCallback onToggleFavorite;
   final double width;
@@ -114,6 +118,58 @@ class MediaPosterCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (isWatched)
+                    PositionedDirectional(
+                      bottom: 6,
+                      start: 6,
+                      end: 6,
+                      child: Align(
+                        alignment: AlignmentDirectional.bottomStart,
+                        child: IgnorePointer(
+                          child: Container(
+                            key: ValueKey('card_watched_${item.videoId}'),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.78),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: DelfanColors.success.withValues(
+                                  alpha: 0.6,
+                                ),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.check_circle_rounded,
+                                  size: 13,
+                                  color: DelfanColors.success,
+                                ),
+                                if (watchedLabel.isNotEmpty) ...[
+                                  const SizedBox(width: 4),
+                                  Flexible(
+                                    child: Text(
+                                      watchedLabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: DelfanColors.success,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),

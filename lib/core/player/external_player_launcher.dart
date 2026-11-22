@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
@@ -10,6 +11,7 @@ import '../api/models/media_details.dart';
 import '../api/protocol.dart';
 import '../storage/file_permissions.dart';
 import 'external_player_interface.dart';
+import 'stream_url_resolver.dart';
 
 typedef ProcessStarter = Future<void> Function(
   String executable,
@@ -17,6 +19,43 @@ typedef ProcessStarter = Future<void> Function(
 );
 
 typedef ExecutableResolver = String? Function(String executableName);
+
+typedef AndroidVlcLauncher = Future<void> Function({
+  required String streamUrl,
+  String? title,
+  String? subtitlePath,
+  String? subtitleUrl,
+});
+
+const MethodChannel _externalPlayerChannel = MethodChannel(
+  'com.delfan/external_player',
+);
+
+Future<void> defaultLaunchAndroidVlc({
+  required String streamUrl,
+  String? title,
+  String? subtitlePath,
+  String? subtitleUrl,
+}) async {
+  try {
+    await _externalPlayerChannel.invokeMethod<bool>(
+      'openInVlc',
+      <String, dynamic>{
+        'url': streamUrl,
+        'title': title,
+        'subtitlePath': subtitlePath,
+        'subtitleUrl': subtitleUrl,
+      },
+    );
+  } on PlatformException catch (exc) {
+    if (exc.code == 'VLC_NOT_INSTALLED') {
+      throw const DelfanException(
+        'VLC for Android is not installed. Please install VLC from Google Play.',
+      );
+    }
+    throw DelfanException(exc.message ?? 'Failed to open stream in VLC.');
+  }
+}
 
 String? defaultResolveExecutable(String executableName) {
   final clean = executableName.trim();
@@ -104,6 +143,9 @@ class ExternalPlayerLauncher implements ExternalPlayerInterface {
     http.Client? httpClient,
     ProcessStarter? processStarter,
     ExecutableResolver? executableResolver,
+    AndroidVlcLauncher? androidVlcLauncher,
+    bool? isAndroidOverride,
+    StreamUrlResolver? streamUrlResolver,
     Directory? subtitleTempRoot,
     this.subtitleTimeout = const Duration(seconds: 10),
     this.maxSubtitleBytes = 5 * 1024 * 1024,
@@ -111,6 +153,9 @@ class ExternalPlayerLauncher implements ExternalPlayerInterface {
        _ownsHttpClient = httpClient == null,
        _processStarter = processStarter ?? defaultStartDetachedProcess,
        _executableResolver = executableResolver ?? defaultResolveExecutable,
+       _androidVlcLauncher = androidVlcLauncher ?? defaultLaunchAndroidVlc,
+       _isAndroid = isAndroidOverride ?? Platform.isAndroid,
+       _streamUrlResolver = streamUrlResolver,
        _subtitleTempRoot = subtitleTempRoot;
 
   static const Set<String> _allowedSubExts = <String>{
@@ -124,6 +169,9 @@ class ExternalPlayerLauncher implements ExternalPlayerInterface {
   final bool _ownsHttpClient;
   final ProcessStarter _processStarter;
   final ExecutableResolver _executableResolver;
+  final AndroidVlcLauncher _androidVlcLauncher;
+  final bool _isAndroid;
+  final StreamUrlResolver? _streamUrlResolver;
   final Directory? _subtitleTempRoot;
   final Duration subtitleTimeout;
   final int maxSubtitleBytes;
@@ -271,6 +319,41 @@ class ExternalPlayerLauncher implements ExternalPlayerInterface {
       );
     }
 
+    var finalStreamUrl = resolvedUrl;
+    if (_streamUrlResolver != null) {
+      final candidate = (await _streamUrlResolver(resolvedUrl)).trim();
+      if (isValidHttpUrl(candidate)) {
+        finalStreamUrl = candidate;
+      }
+    }
+
+    final cleanSub = (subtitleUrl ?? '').trim();
+    final cleanTitle = _sanitizeMediaTitle(mediaTitle ?? '');
+
+    if (_isAndroid) {
+      if (target != ExternalPlayerTarget.vlc) {
+        throw const DelfanException(
+          'Only VLC external playback is supported on Android.',
+        );
+      }
+      String? subtitleTempPath;
+      if (cleanSub.isNotEmpty) {
+        subtitleTempPath = await _downloadSubtitleToTempFile(cleanSub);
+      }
+      await _androidVlcLauncher(
+        streamUrl: finalStreamUrl,
+        title: cleanTitle.isEmpty ? null : cleanTitle,
+        subtitlePath: subtitleTempPath,
+        subtitleUrl: cleanSub.isEmpty ? null : cleanSub,
+      );
+      return ExternalLaunchResult(
+        executable: 'org.videolan.vlc',
+        args: <String>[finalStreamUrl],
+        resolvedStreamUrl: finalStreamUrl,
+        subtitleTempPath: subtitleTempPath,
+      );
+    }
+
     final String binaryName;
     switch (target) {
       case ExternalPlayerTarget.vlc:
@@ -295,8 +378,6 @@ class ExternalPlayerLauncher implements ExternalPlayerInterface {
 
     final args = <String>[];
     String? subtitleTempPath;
-    final cleanSub = (subtitleUrl ?? '').trim();
-    final cleanTitle = _sanitizeMediaTitle(mediaTitle ?? '');
 
     if (target == ExternalPlayerTarget.vlc) {
       if (cleanTitle.isNotEmpty) {
@@ -306,7 +387,7 @@ class ExternalPlayerLauncher implements ExternalPlayerInterface {
         subtitleTempPath = await _downloadSubtitleToTempFile(cleanSub);
         args.add('--sub-file=$subtitleTempPath');
       }
-      args.addAll(<String>['--', resolvedUrl]);
+      args.addAll(<String>['--', finalStreamUrl]);
     } else if (target == ExternalPlayerTarget.mpv) {
       if (cleanTitle.isNotEmpty) {
         args.add('--force-media-title=$cleanTitle');
@@ -319,16 +400,16 @@ class ExternalPlayerLauncher implements ExternalPlayerInterface {
         }
         args.add('--sub-file=$cleanSub');
       }
-      args.addAll(<String>['--', resolvedUrl]);
+      args.addAll(<String>['--', finalStreamUrl]);
     } else {
-      args.addAll(<String>['--', resolvedUrl]);
+      args.addAll(<String>['--', finalStreamUrl]);
     }
 
     await _processStarter(resolvedBin, args);
     return ExternalLaunchResult(
       executable: resolvedBin,
       args: args,
-      resolvedStreamUrl: resolvedUrl,
+      resolvedStreamUrl: finalStreamUrl,
       subtitleTempPath: subtitleTempPath,
     );
   }

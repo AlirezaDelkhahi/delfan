@@ -1,3 +1,4 @@
+import 'package:delfan_linux/core/api/delfan_exceptions.dart';
 import 'package:delfan_linux/core/api/models/account_info.dart';
 import 'package:delfan_linux/core/api/models/media_details.dart';
 import 'package:delfan_linux/core/player/external_player_interface.dart';
@@ -5,6 +6,22 @@ import 'package:delfan_linux/features/shell/app_state_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'details_selection_test.dart';
+
+class _FailingExternalPlayer extends StubExternalPlayer {
+  @override
+  Future<ExternalLaunchResult> launch({
+    required ExternalPlayerTarget target,
+    required MediaLink link,
+    required CdnRewriteParts cdn,
+    String? subtitleUrl,
+    String? mediaTitle,
+    String? customExecutablePath,
+    bool isLoggedIn = false,
+    bool isVip = false,
+  }) async {
+    throw const DelfanException('VLC for Android is not installed.');
+  }
+}
 
 void main() {
   group('Player resume persistence & trailer isolation', () {
@@ -47,9 +64,13 @@ void main() {
       );
 
       controller.setActiveDetails(serie);
+      expect(controller.isMediaWatched('777'), isFalse);
       controller.startBuiltinPlayback();
       expect(controller.activePlayback?.linkId, 'ep1');
       expect(controller.activePlayback?.recordHistory, isTrue);
+      // Immediately marked watched upon first play, while progress resumes separately.
+      expect(controller.isLinkWatched('777', 'ep1'), isTrue);
+      expect(controller.isMediaWatched('777'), isTrue);
 
       controller.recordPlaybackProgress(
         positionSeconds: 300,
@@ -58,10 +79,11 @@ void main() {
       expect(controller.continueWatching.length, 1);
       expect(controller.continueWatching.first.positionSeconds, 300);
 
-      // Next episode button advances to ep2
+      // Next episode button advances to ep2 and marks it watched too
       expect(controller.findNextEpisodeLink()?.id, 'ep2');
       controller.playNextEpisode();
       expect(controller.activePlayback?.linkId, 'ep2');
+      expect(controller.isLinkWatched('777', 'ep2'), isTrue);
     });
 
     test('trailer playback sets recordHistory=false and never overwrites watch history', () {
@@ -101,6 +123,8 @@ void main() {
         durationSeconds: 90,
       );
       expect(controller.continueWatching, isEmpty);
+      expect(controller.isMediaWatched('888'), isFalse);
+      expect(controller.isLinkWatched('888', 'm1'), isFalse);
     });
 
     test('rejects non-HTTP/HTTPS stream and trailer URLs before opening built-in player', () {
@@ -173,6 +197,40 @@ void main() {
       expect(ext.lastTarget, ExternalPlayerTarget.vlc);
       expect(controller.isLinkWatched('889', 'm889'), isTrue);
       expect(controller.statusMessage, isNotEmpty);
+    });
+
+    test('failed external player launch sets errorMessage and does not mark link watched', () async {
+      final controller = AppStateController(
+        api: StubApi(
+          initialSession: const UserSession(loggedIn: true, steteAccount: 'T'),
+        ),
+        configStore: InMemoryConfigStore(),
+        historyStore: InMemoryHistoryStore(),
+        externalPlayer: _FailingExternalPlayer(),
+      );
+
+      const movie = VideoDetails(
+        videoId: '891',
+        title: 'Failed External Play',
+        isMovie: true,
+        cdn: CdnRewriteParts(),
+        movieLinks: [
+          MediaLink(
+            id: 'm891',
+            name: '1080p',
+            link: 'https://cdn.test/movie891.mp4',
+            btnPlayOnline: 'TFF',
+            btnPlayVlc: 'TFF',
+          ),
+        ],
+      );
+
+      controller.setActiveDetails(movie);
+      await controller.launchInExternalPlayer(ExternalPlayerTarget.vlc);
+
+      expect(controller.errorMessage, isNotEmpty);
+      expect(controller.isLinkWatched('891', 'm891'), isFalse);
+      expect(controller.isMediaWatched('891'), isFalse);
     });
   });
 }

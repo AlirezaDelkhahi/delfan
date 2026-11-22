@@ -23,3 +23,15 @@ Future<({String configPath, String historyPath})> resolveStoragePaths({
     historyPath: defaultHistoryFilePath(),
   );
 }
+
+Future<Directory?> resolveSubtitleCacheDir({
+  bool? isMobileOverride,
+  Future<Directory> Function()? tempDirProvider,
+}) async {
+  final isMobile = isMobileOverride ?? (Platform.isAndroid || Platform.isIOS);
+  if (!isMobile) {
+    return null;
+  }
+  final dir = await (tempDirProvider ?? getTemporaryDirectory)();
+  return Directory(p.join(dir.path, 'delfan-subs'));
+}

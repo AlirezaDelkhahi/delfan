@@ -274,6 +274,118 @@ void main() {
 
   group('Phone 360x740 responsive UI & PopScope navigation', () {
     testWidgets(
+      'Android VLC option works without overflow on Details & Settings and marks played titles Watched across UI at 360x740',
+      (WidgetTester tester) async {
+        await tester.binding.setSurfaceSize(const Size(360, 740));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final ext = StubExternalPlayer();
+        final cfgStore = InMemoryConfigStore()
+          ..current = const DelfanConfig(
+            androidId: '0123456789abcdef',
+            defaultPlayer: 'mpv',
+            customPlayerPath: '/usr/bin/celluloid',
+          );
+
+        final controller = AppStateController(
+          api: _RichMobileStubApi(),
+          configStore: cfgStore,
+          historyStore: InMemoryHistoryStore(),
+          externalPlayer: ext,
+          supportsVlcPlayer: true,
+          supportsDesktopExternalPlayers: false,
+        );
+        await controller.initialize();
+
+        await tester.pumpWidget(
+          ChangeNotifierProvider<AppStateController>.value(
+            value: controller,
+            child: const DelfanApp(enableNativePlayerEngine: false),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Initially not watched on Home poster card.
+        expect(find.byKey(const ValueKey('card_watched_100')), findsNothing);
+
+        // Open Details: VLC button visible; desktop mpv/custom hidden; mpv default clamped to builtin.
+        await tester.tap(find.byKey(const ValueKey('card_open_100')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('details_watched_badge')), findsNothing);
+        expect(find.byKey(const ValueKey('details_play_vlc_btn')), findsOneWidget);
+        expect(find.byKey(const ValueKey('details_play_mpv_btn')), findsNothing);
+        expect(find.byKey(const ValueKey('details_play_custom_btn')), findsNothing);
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('details_play_default_btn')),
+            matching: find.text(const AppStrings('fa').playBuiltin),
+          ),
+          findsOneWidget,
+        );
+
+        // Tap Open in VLC -> invokes ExternalPlayerTarget.vlc & marks watched immediately.
+        await tester.tap(find.byKey(const ValueKey('details_play_vlc_btn')));
+        await tester.pumpAndSettle();
+        expect(ext.calls, 1);
+        expect(ext.lastTarget, ExternalPlayerTarget.vlc);
+        expect(find.byKey(const ValueKey('details_watched_badge')), findsOneWidget);
+
+        // Back to Home -> poster card now renders the Watched badge.
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('card_watched_100')), findsOneWidget);
+
+        // Open Settings -> Default Player shows builtin + vlc (clamped from mpv to builtin), no custom field.
+        await tester.tap(find.byKey(const ValueKey('mobile_settings_btn')));
+        await tester.pumpAndSettle();
+        final dropdownFinder = find.byKey(
+          const ValueKey('settings_default_player_dropdown'),
+        );
+        expect(dropdownFinder, findsOneWidget);
+        expect(
+          tester.widget<DropdownButton<String>>(dropdownFinder).value,
+          'builtin',
+        );
+        expect(
+          find.byKey(const ValueKey('settings_custom_player_field')),
+          findsNothing,
+        );
+
+        // Switch default player to VLC on mobile Settings.
+        final settingsScrollable = find.byType(Scrollable).last;
+        await tester.scrollUntilVisible(
+          dropdownFinder,
+          200,
+          scrollable: settingsScrollable,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(dropdownFinder);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('VLC Media Player').last);
+        await tester.pumpAndSettle();
+        expect(controller.config.defaultPlayer, 'vlc');
+
+        // Re-open Details when defaultPlayer is VLC -> single default VLC button + Built-in fallback, no duplicate VLC button.
+        await tester.tap(find.byKey(const ValueKey('mobile_settings_back_btn')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('card_open_100')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('details_play_default_btn')), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('details_play_default_btn')),
+            matching: find.text(const AppStrings('fa').playDefaultLabel('vlc')),
+          ),
+          findsOneWidget,
+        );
+        expect(find.byKey(const ValueKey('details_play_builtin_btn')), findsOneWidget);
+        expect(find.byKey(const ValueKey('details_play_vlc_btn')), findsNothing);
+
+        _assertNoFlutterErrors(tester);
+      },
+    );
+
+    testWidgets(
       'navigates all screens at 360x740 in FA RTL and EN LTR with zero overflows',
       (WidgetTester tester) async {
         await tester.binding.setSurfaceSize(const Size(360, 740));

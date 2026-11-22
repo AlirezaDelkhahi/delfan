@@ -133,6 +133,10 @@ class FavoritesScreen extends StatelessWidget {
                               return MediaPosterCard(
                                 item: item,
                                 isFavorite: true,
+                                isWatched: controller.isMediaWatched(
+                                  item.videoId,
+                                ),
+                                watchedLabel: strings.watchedTag,
                                 onTap: () => controller.openDetails(
                                   item.videoId,
                                 ),

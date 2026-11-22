@@ -9,7 +9,9 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/api/models/media_details.dart';
+import '../../core/api/protocol.dart';
 import '../../core/l10n/app_strings.dart';
+import '../../core/player/stream_url_resolver.dart';
 import '../../core/theme/delfan_theme.dart';
 import '../shell/app_state_controller.dart';
 
@@ -21,6 +23,7 @@ class PlayerScreen extends StatefulWidget {
     this.playerFactory,
     this.videoControllerFactory,
     this.isMobileOverride,
+    this.streamUrlResolver,
   });
 
   final ActivePlaybackSession session;
@@ -28,6 +31,7 @@ class PlayerScreen extends StatefulWidget {
   final Player Function()? playerFactory;
   final VideoController Function(Player)? videoControllerFactory;
   final bool? isMobileOverride;
+  final StreamUrlResolver? streamUrlResolver;
 
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
@@ -56,6 +60,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool _disposed = false;
   bool _isOpening = false;
   int _openSeq = 0;
+  Duration _lastPosition = Duration.zero;
 
   bool _isPlaying = true;
   bool _isMuted = false;
@@ -123,6 +128,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _resetOsdTimer();
   }
 
+  static bool _isNonFatalPlayerError(String error) {
+    final lower = error.trim().toLowerCase();
+    if (lower.isEmpty) return true;
+    return lower.contains('could not open codec') ||
+        lower.contains('hwdec') ||
+        lower.contains('hardware decoding') ||
+        lower.contains('failed setup for format') ||
+        lower.contains('could not create device');
+  }
+
   Future<void> _initNativePlayer() async {
     final player = widget.playerFactory != null
         ? widget.playerFactory!()
@@ -131,7 +146,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (widget.videoControllerFactory != null) {
       controller = widget.videoControllerFactory!(player);
     } else if (widget.playerFactory == null) {
-      controller = VideoController(player);
+      controller = VideoController(
+        player,
+        configuration: VideoControllerConfiguration(
+          hwdec: Platform.isLinux ? 'auto-safe' : null,
+        ),
+      );
     } else {
       controller = null;
     }
@@ -139,6 +159,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (_disposed) {
       unawaited(_disposePlayerSafely(player));
       return;
+    }
+
+    final platform = player.platform;
+    if (platform is NativePlayer) {
+      try {
+        await platform.setProperty('network-timeout', '30');
+        await platform.setProperty('tls-verify', 'no');
+      } on Object {
+        // Ignore if native backend properties are unavailable.
+      }
+      if (_disposed) {
+        unawaited(_disposePlayerSafely(player));
+        return;
+      }
     }
 
     _player = player;
@@ -160,6 +194,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
       player.stream.position.listen((pos) {
         if (_disposed || _isOpening) return;
         _positionNotifier.value = pos;
+        if (pos > _lastPosition &&
+            pos > Duration.zero &&
+            (_isPlaying || player.state.playing) &&
+            _errorNotifier.value != null) {
+          _errorNotifier.value = null;
+        }
+        _lastPosition = pos;
       }),
     );
     _subs.add(
@@ -186,7 +227,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
     _subs.add(
       player.stream.error.listen((error) {
-        if (_disposed || error.trim().isEmpty) return;
+        if (_disposed || _isNonFatalPlayerError(error)) {
+          if (error.trim().isNotEmpty) {
+            debugPrint('Ignoring non-fatal player error: $error');
+          }
+          return;
+        }
         _bufferingNotifier.value = false;
         _errorNotifier.value = error;
       }),
@@ -402,6 +448,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
     final seq = ++_openSeq;
     _isOpening = true;
+    _lastPosition = Duration.zero;
     _positionNotifier.value = Duration(seconds: session.initialPositionSeconds);
     _durationNotifier.value = Duration.zero;
     _bufferingNotifier.value = true;
@@ -427,9 +474,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
 
     try {
+      var targetStreamUrl = session.streamUrl;
+      final resolver = widget.streamUrlResolver ??
+          ((widget.playerFactory == null && widget.enableNativeEngine)
+              ? resolveFinalStreamUrl
+              : null);
+      if (resolver != null) {
+        final candidate = (await resolver(session.streamUrl)).trim();
+        if (_disposed || seq != _openSeq) return;
+        if (isValidHttpUrl(candidate)) {
+          targetStreamUrl = candidate;
+        }
+      }
+
+      _errorNotifier.value = null;
       await player.open(
         Media(
-          session.streamUrl,
+          targetStreamUrl,
           start: session.initialPositionSeconds > 0
               ? Duration(seconds: session.initialPositionSeconds)
               : null,
@@ -1661,6 +1722,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             const SizedBox(height: 8),
                             Text(
                               error,
+                              textDirection:
+                                  intl.Bidi.detectRtlDirectionality(error)
+                                      ? TextDirection.rtl
+                                      : TextDirection.ltr,
                               textAlign: TextAlign.center,
                               style: const TextStyle(
                                 fontSize: 13,

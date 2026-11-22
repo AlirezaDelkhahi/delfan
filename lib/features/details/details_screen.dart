@@ -63,6 +63,12 @@ class DetailsScreen extends StatelessWidget {
             text: details.stateSerie,
             color: DelfanColors.success,
           ),
+        if (controller.isMediaWatched(details.videoId))
+          _BadgePill(
+            key: const ValueKey('details_watched_badge'),
+            text: strings.watchedTag,
+            color: DelfanColors.success,
+          ),
       ],
     );
 
@@ -396,6 +402,8 @@ class DetailsScreen extends StatelessWidget {
                   item: item,
                   width: isCompact ? 136 : 168,
                   isFavorite: controller.isFavorite(item.videoId),
+                  isWatched: controller.isMediaWatched(item.videoId),
+                  watchedLabel: strings.watchedTag,
                   onTap: () => controller.openDetails(item.videoId),
                   onToggleFavorite: () => controller.toggleFavoriteFor(item),
                 );
@@ -414,7 +422,18 @@ class DetailsScreen extends StatelessWidget {
     required MediaLink? selectedLink,
   }) {
     final defaultPlayer = controller.config.defaultPlayer;
-    final supportsExternal = controller.supportsExternalPlayers;
+    final supportsVlc = controller.supportsVlcPlayer;
+    final supportsDesktopExt = controller.supportsDesktopExternalPlayers;
+
+    final String effectiveDefault;
+    if (defaultPlayer == 'vlc' && supportsVlc) {
+      effectiveDefault = 'vlc';
+    } else if ((defaultPlayer == 'mpv' || defaultPlayer == 'custom') &&
+        supportsDesktopExt) {
+      effectiveDefault = defaultPlayer;
+    } else {
+      effectiveDefault = 'builtin';
+    }
 
     return <Widget>[
       FilledButton.icon(
@@ -423,13 +442,9 @@ class DetailsScreen extends StatelessWidget {
             ? null
             : () => controller.playWithDefaultPlayer(),
         icon: const Icon(Icons.play_arrow_rounded),
-        label: Text(
-          supportsExternal
-              ? strings.playDefaultLabel(defaultPlayer)
-              : strings.playBuiltin,
-        ),
+        label: Text(strings.playDefaultLabel(effectiveDefault)),
       ),
-      if (supportsExternal && defaultPlayer != 'builtin')
+      if (effectiveDefault != 'builtin')
         OutlinedButton.icon(
           key: const ValueKey('details_play_builtin_btn'),
           onPressed: selectedLink == null
@@ -438,7 +453,7 @@ class DetailsScreen extends StatelessWidget {
           icon: const Icon(Icons.smart_display_outlined, size: 18),
           label: Text(strings.playBuiltin),
         ),
-      if (supportsExternal) ...[
+      if (supportsVlc && effectiveDefault != 'vlc')
         OutlinedButton.icon(
           key: const ValueKey('details_play_vlc_btn'),
           onPressed: selectedLink == null
@@ -449,17 +464,20 @@ class DetailsScreen extends StatelessWidget {
           icon: const Icon(Icons.open_in_new_rounded, size: 18),
           label: Text(strings.openInVlc),
         ),
-        OutlinedButton.icon(
-          key: const ValueKey('details_play_mpv_btn'),
-          onPressed: selectedLink == null
-              ? null
-              : () => controller.launchInExternalPlayer(
-                  ExternalPlayerTarget.mpv,
-                ),
-          icon: const Icon(Icons.terminal_rounded, size: 18),
-          label: Text(strings.openInMpv),
-        ),
-        if (controller.config.customPlayerPath.trim().isNotEmpty)
+      if (supportsDesktopExt) ...[
+        if (effectiveDefault != 'mpv')
+          OutlinedButton.icon(
+            key: const ValueKey('details_play_mpv_btn'),
+            onPressed: selectedLink == null
+                ? null
+                : () => controller.launchInExternalPlayer(
+                    ExternalPlayerTarget.mpv,
+                  ),
+            icon: const Icon(Icons.terminal_rounded, size: 18),
+            label: Text(strings.openInMpv),
+          ),
+        if (effectiveDefault != 'custom' &&
+            controller.config.customPlayerPath.trim().isNotEmpty)
           OutlinedButton.icon(
             key: const ValueKey('details_play_custom_btn'),
             onPressed: selectedLink == null
@@ -570,6 +588,7 @@ class _CastAvatarFallback extends StatelessWidget {
 
 class _BadgePill extends StatelessWidget {
   const _BadgePill({
+    super.key,
     required this.text,
     required this.color,
   });

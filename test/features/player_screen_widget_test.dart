@@ -324,12 +324,14 @@ void main() {
       fakePlatform.emitPosition(const Duration(seconds: 950));
       await tester.pump();
 
+      expect(history.isLinkWatched('500', 'ep2'), isFalse);
+
       await tester.tap(find.byKey(const ValueKey('player_next_episode_btn')));
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
       expect(history.isLinkWatched('500', 'ep1'), isTrue);
-      expect(history.isLinkWatched('500', 'ep2'), isFalse);
+      expect(history.isLinkWatched('500', 'ep2'), isTrue);
       expect(fakePlatform.openUrls, [
         'https://cdn.test/ep1.mkv',
         'https://cdn.test/ep2.mkv',
@@ -1140,6 +1142,92 @@ void main() {
       await tester.pumpAndSettle();
       expect(fakePlatform.subtitleCalls.last.uri, isFalse);
       expect(fakePlatform.subtitleCalls.last.id, '3');
+
+      controller.closePlayer();
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'ignores non-fatal hardware codec fallback messages, auto-clears transient error on playback progress, and pre-resolves redirect URLs',
+    (WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final controller = AppStateController(
+        api: StubApi(
+          initialSession: const UserSession(loggedIn: true, steteAccount: 'T'),
+        ),
+        configStore: InMemoryConfigStore(),
+        historyStore: InMemoryHistoryStore(),
+        externalPlayer: StubExternalPlayer(),
+      );
+      controller.setActiveDetails(serieDetails);
+      controller.startBuiltinPlayback();
+
+      late FakePlatformPlayer fakePlatform;
+      String? resolvedInput;
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AppStateController>.value(
+          value: controller,
+          child: MaterialApp(
+            home: Scaffold(
+              body: Consumer<AppStateController>(
+                builder: (context, ctrl, _) {
+                  final pb = ctrl.activePlayback;
+                  if (pb == null) {
+                    return const SizedBox(key: ValueKey('host_unmounted'));
+                  }
+                  return PlayerScreen(
+                    session: pb,
+                    enableNativeEngine: false,
+                    streamUrlResolver: (raw) async {
+                      resolvedInput = raw;
+                      return 'https://direct.cdn.test/resolved_ep1.mkv';
+                    },
+                    playerFactory: () {
+                      fakePlatform = FakePlatformPlayer();
+                      return Player(platformPlayer: fakePlatform);
+                    },
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      expect(resolvedInput, 'https://cdn.test/ep1.mkv');
+      expect(
+        fakePlatform.openUrls.last,
+        'https://direct.cdn.test/resolved_ep1.mkv',
+      );
+
+      // Non-fatal hwdec fallback errors must never block active playback.
+      fakePlatform.emitError('Could not open codec.');
+      fakePlatform.emitError('Failed setup for format vulkan');
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const ValueKey('player_error_overlay')), findsNothing);
+
+      // Genuine fatal error displays the error overlay in Persian RTL with LTR BiDi error text,
+      // and advancing playback auto-clears it.
+      fakePlatform.emitError('Network connection reset');
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const ValueKey('player_error_overlay')), findsOneWidget);
+      final errorTextWidget = tester.widget<Text>(
+        find.text('Network connection reset'),
+      );
+      expect(errorTextWidget.textDirection, TextDirection.ltr);
+
+      fakePlatform.emitPlaying(true);
+      fakePlatform.emitPosition(const Duration(seconds: 2));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const ValueKey('player_error_overlay')), findsNothing);
 
       controller.closePlayer();
       await tester.pumpAndSettle();

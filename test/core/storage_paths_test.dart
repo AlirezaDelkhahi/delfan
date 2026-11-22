@@ -70,5 +70,22 @@ void main() {
       expect(File(paths.historyPath).existsSync(), isTrue);
       expect(historyStore.getEntry('m1')?.positionSeconds, 120);
     });
+
+    test('resolveSubtitleCacheDir returns null on desktop and delfan-subs on mobile', () async {
+      expect(
+        await resolveSubtitleCacheDir(
+          isMobileOverride: false,
+          tempDirProvider: () async => Directory('/tmp/unused'),
+        ),
+        isNull,
+      );
+
+      final tmpDir = Directory('/tmp/delfan_cache_test');
+      final subDir = await resolveSubtitleCacheDir(
+        isMobileOverride: true,
+        tempDirProvider: () async => tmpDir,
+      );
+      expect(subDir?.path, p.join(tmpDir.path, 'delfan-subs'));
+    });
   });
 }
