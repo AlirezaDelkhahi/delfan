@@ -216,19 +216,16 @@ jobs:
             echo "Android release signing secrets not configured; falling back to default signing."
           fi
 
-      - name: Build Android APKs
-        run: |
-          flutter pub get
-          flutter build apk --release --split-per-abi --build-name="${VERSION}" --build-number="${{ github.run_number }}"
-          flutter build apk --release --build-name="${VERSION}" --build-number="${{ github.run_number }}"
-
-      - name: Collect Android release assets
+      - name: Build and collect Android APKs
         run: |
           mkdir -p android-release-assets
+          flutter pub get
+          flutter build apk --release --split-per-abi --build-name="${VERSION}" --build-number="${{ github.run_number }}"
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \
             "android-release-assets/delfan-${VERSION}-android-arm64-v8a.apk"
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk \
             "android-release-assets/delfan-${VERSION}-android-armeabi-v7a.apk"
+          flutter build apk --release --build-name="${VERSION}" --build-number="${{ github.run_number }}"
           cp build/app/outputs/flutter-apk/app-release.apk \
             "android-release-assets/delfan-${VERSION}-android-universal.apk"
 
