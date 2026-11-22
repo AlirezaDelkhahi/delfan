@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -19,12 +20,14 @@ class PlayerScreen extends StatefulWidget {
     this.enableNativeEngine = true,
     this.playerFactory,
     this.videoControllerFactory,
+    this.isMobileOverride,
   });
 
   final ActivePlaybackSession session;
   final bool enableNativeEngine;
   final Player Function()? playerFactory;
   final VideoController Function(Player)? videoControllerFactory;
+  final bool? isMobileOverride;
 
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
@@ -48,6 +51,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   VideoController? _videoController;
   Timer? _saveTimer;
   Timer? _osdTimer;
+  Timer? _seekFeedbackTimer;
 
   bool _disposed = false;
   bool _isOpening = false;
@@ -56,10 +60,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool _isPlaying = true;
   bool _isMuted = false;
   bool _isFullscreen = false;
+  bool _mobileUiRestored = false;
   bool _showOsd = true;
   double _volume = 100.0;
   double _rate = 1.0;
   double? _dragSeconds;
+  double? _lastDoubleTapX;
+  String? _seekFeedbackLabel;
+
+  bool get _isMobile =>
+      widget.isMobileOverride ?? (Platform.isAndroid || Platform.isIOS);
 
   List<AudioTrack> _audioTracks = const [];
   AudioTrack? _selectedAudioTrack;
@@ -98,6 +108,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
     if (widget.playerFactory != null || widget.enableNativeEngine) {
       _initNativePlayer();
+    }
+
+    if (_isMobile) {
+      _isFullscreen = true;
+      unawaited(_enterMobileLandscapeImmersive());
     }
 
     _saveTimer = Timer.periodic(const Duration(seconds: 10), (_) {
@@ -549,6 +564,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _saveTimer = null;
     _osdTimer?.cancel();
     _osdTimer = null;
+    _seekFeedbackTimer?.cancel();
+    _seekFeedbackTimer = null;
 
     try {
       _persistProgressFor(widget.session, notify: false);
@@ -573,7 +590,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
       unawaited(_disposePlayerSafely(player));
     }
 
-    if (_isFullscreen) {
+    if (_isMobile) {
+      if (!_mobileUiRestored) {
+        unawaited(_restoreMobileSystemUi());
+      }
+    } else if (_isFullscreen) {
       unawaited(_setNativeFullscreen(false));
     }
 
@@ -1005,6 +1026,52 @@ class _PlayerScreenState extends State<PlayerScreen> {
     await _player?.setRate(rate);
   }
 
+  Future<void> _enterMobileLandscapeImmersive() async {
+    _mobileUiRestored = false;
+    try {
+      await SystemChrome.setPreferredOrientations(const <DeviceOrientation>[
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    } on Object {
+      // Ignore when platform channel is unavailable.
+    }
+  }
+
+  Future<void> _enterMobilePortrait() async {
+    _mobileUiRestored = false;
+    try {
+      await SystemChrome.setPreferredOrientations(const <DeviceOrientation>[
+        DeviceOrientation.portraitUp,
+      ]);
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    } on Object {
+      // Ignore when platform channel is unavailable.
+    }
+  }
+
+  Future<void> _restoreMobileSystemUi() async {
+    _mobileUiRestored = true;
+    try {
+      await SystemChrome.setPreferredOrientations(const <DeviceOrientation>[]);
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    } on Object {
+      // Ignore when platform channel is unavailable.
+    }
+  }
+
+  void _showSeekFeedback(String label) {
+    _seekFeedbackTimer?.cancel();
+    if (_disposed || !mounted) return;
+    setState(() => _seekFeedbackLabel = label);
+    _seekFeedbackTimer = Timer(const Duration(milliseconds: 700), () {
+      if (!_disposed && mounted) {
+        setState(() => _seekFeedbackLabel = null);
+      }
+    });
+  }
+
   Future<void> _setNativeFullscreen(bool fullscreen) async {
     try {
       await _windowChannel.invokeMethod<bool>('setFullscreen', fullscreen);
@@ -1018,12 +1085,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _focusNode.requestFocus();
     final next = !_isFullscreen;
     setState(() => _isFullscreen = next);
+    if (_isMobile) {
+      if (next) {
+        await _enterMobileLandscapeImmersive();
+      } else {
+        await _enterMobilePortrait();
+      }
+      return;
+    }
     await _setNativeFullscreen(next);
   }
 
   Future<void> _handleBackButton() async {
     _persistProgressFor(widget.session, notify: false);
-    if (_isFullscreen) {
+    if (_isMobile) {
+      _isFullscreen = false;
+      unawaited(_restoreMobileSystemUi());
+    } else if (_isFullscreen) {
       _isFullscreen = false;
       await _setNativeFullscreen(false);
     }
@@ -1053,7 +1131,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     return '${two(minutes)}:${two(seconds)}';
   }
 
-  Widget _buildSubtitleOverlay(BuildContext context) {
+  Widget _buildSubtitleOverlay(Size viewportSize) {
     return Positioned.fill(
       child: IgnorePointer(
         child: ValueListenableBuilder<List<String>>(
@@ -1068,21 +1146,28 @@ class _PlayerScreenState extends State<PlayerScreen> {
               return const SizedBox.shrink();
             }
 
-            final fontSize = (MediaQuery.sizeOf(context).height * 0.036).clamp(
-              18.0,
-              34.0,
-            );
+            final isCompactViewport =
+                viewportSize.width < 680 || viewportSize.height < 500;
+            final isNarrowPortrait = viewportSize.width < 480;
+            final fontSize = isCompactViewport
+                ? (viewportSize.height * 0.038).clamp(14.0, 24.0)
+                : (viewportSize.height * 0.036).clamp(18.0, 34.0);
+            final hPad = isCompactViewport ? 16.0 : 32.0;
+            final bPad = _showOsd
+                ? (isNarrowPortrait
+                      ? 156.0
+                      : (isCompactViewport ? 124.0 : 136.0))
+                : (isCompactViewport ? 20.0 : 32.0);
             return AnimatedPadding(
               duration: const Duration(milliseconds: 180),
-              padding: EdgeInsets.fromLTRB(32, 16, 32, _showOsd ? 136 : 32),
+              padding: EdgeInsets.fromLTRB(hPad, 16, hPad, bPad),
               child: Align(
                 alignment: Alignment.bottomCenter,
                 child: Container(
                   key: const ValueKey('player_subtitle_overlay'),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
+                  padding: isCompactViewport
+                      ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
+                      : const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   decoration: BoxDecoration(
                     color: Colors.black.withValues(alpha: 0.72),
                     borderRadius: BorderRadius.circular(8),
@@ -1124,7 +1209,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
-  Widget _buildSubtitleMenuButton(AppStrings strings) {
+  Widget _buildSubtitleMenuButton(AppStrings strings, {double maxWidth = 165}) {
     final embedded = _embeddedOnlySubtitleTracks;
     final externals = widget.session.subtitles;
     final hasAnySubtitles = embedded.isNotEmpty || externals.isNotEmpty;
@@ -1226,19 +1311,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ),
           ),
       ],
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: DelfanColors.card.withValues(alpha: 0.78),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: isActive
-                ? DelfanColors.accentAmber.withValues(alpha: 0.7)
-                : DelfanColors.border,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: DelfanColors.card.withValues(alpha: 0.78),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: isActive
+                  ? DelfanColors.accentAmber.withValues(alpha: 0.7)
+                  : DelfanColors.border,
+            ),
           ),
-        ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 165),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1273,13 +1358,118 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
+  Widget _buildAudioDropdown({required double maxWidth}) {
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: DropdownButton<AudioTrack>(
+        isExpanded: true,
+        value: _audioTracks.contains(_selectedAudioTrack)
+            ? _selectedAudioTrack
+            : null,
+        hint: const Icon(Icons.audiotrack_rounded, size: 18),
+        items: [
+          for (final track in _audioTracks)
+            DropdownMenuItem(
+              value: track,
+              child: Text(
+                track.title ?? track.language ?? track.id,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+        ],
+        onChanged: (track) async {
+          _focusNode.requestFocus();
+          if (track != null) {
+            setState(() => _selectedAudioTrack = track);
+            await _player?.setAudioTrack(track);
+          }
+        },
+      ),
+    );
+  }
+
+  Widget _buildSpeedDropdown() {
+    return DropdownButton<double>(
+      key: const ValueKey('player_speed_dropdown'),
+      value: _rate,
+      items: const [
+        DropdownMenuItem(value: 0.75, child: Text('0.75x')),
+        DropdownMenuItem(value: 1.0, child: Text('1.0x')),
+        DropdownMenuItem(value: 1.25, child: Text('1.25x')),
+        DropdownMenuItem(value: 1.5, child: Text('1.5x')),
+        DropdownMenuItem(value: 2.0, child: Text('2.0x')),
+      ],
+      onChanged: (val) {
+        if (val != null) {
+          _setRate(val);
+        }
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<AppStateController>();
     final strings = controller.strings;
     final nextEpisode = controller.findNextEpisodeLink();
 
-    return CallbackShortcuts(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final mediaQuery = MediaQuery.of(context);
+        final effectiveSize =
+            constraints.hasBoundedWidth && constraints.hasBoundedHeight
+            ? constraints.biggest
+            : mediaQuery.size;
+        final width = effectiveSize.width;
+        final isCompact = width < 680;
+        final isNarrowPortrait = width < 480;
+        final subtitleMaxWidth = isCompact ? 115.0 : 165.0;
+        final audioMaxWidth = isCompact ? 115.0 : 150.0;
+        final compactDensity = isCompact ? VisualDensity.compact : null;
+
+    final playPauseBtn = IconButton(
+      key: const ValueKey('player_play_pause_btn'),
+      visualDensity: compactDensity,
+      onPressed: _togglePlayPause,
+      icon: Icon(_isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded),
+    );
+    final rewindBtn = IconButton(
+      key: const ValueKey('player_rewind_btn'),
+      visualDensity: compactDensity,
+      onPressed: () => _seekRelative(-10),
+      icon: const Icon(Icons.replay_10_rounded),
+    );
+    final forwardBtn = IconButton(
+      key: const ValueKey('player_forward_btn'),
+      visualDensity: compactDensity,
+      onPressed: () => _seekRelative(10),
+      icon: const Icon(Icons.forward_10_rounded),
+    );
+    final muteBtn = IconButton(
+      key: const ValueKey('player_mute_btn'),
+      visualDensity: compactDensity,
+      onPressed: _toggleMute,
+      icon: Icon(
+        _isMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+      ),
+    );
+    final fullscreenBtn = IconButton(
+      key: const ValueKey('player_fullscreen_btn'),
+      visualDensity: compactDensity,
+      onPressed: _toggleFullscreen,
+      icon: Icon(
+        _isFullscreen
+            ? Icons.fullscreen_exit_rounded
+            : Icons.fullscreen_rounded,
+      ),
+    );
+    final subtitleBtn = _buildSubtitleMenuButton(
+      strings,
+      maxWidth: subtitleMaxWidth,
+    );
+    final speedDropdown = _buildSpeedDropdown();
+
+    final widgetTree = CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
         const SingleActivator(LogicalKeyboardKey.space): _togglePlayPause,
         const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
@@ -1300,433 +1490,515 @@ class _PlayerScreenState extends State<PlayerScreen> {
         autofocus: true,
         child: MouseRegion(
           onHover: (_) => _resetOsdTimer(),
-          child: GestureDetector(
-            onTap: () {
-              _focusNode.requestFocus();
-              _resetOsdTimer();
-            },
-            child: Container(
-              color: Colors.black,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (_videoController != null)
-                    Video(
-                      controller: _videoController!,
-                      controls: NoVideoControls,
-                      subtitleViewConfiguration:
-                          const SubtitleViewConfiguration(visible: false),
-                    )
-                  else
-                    Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.play_circle_outline_rounded,
-                            size: 64,
-                            color: DelfanColors.accentAmber,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
+          child: Container(
+            color: Colors.black,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (_videoController != null)
+                  Video(
+                    controller: _videoController!,
+                    controls: NoVideoControls,
+                    subtitleViewConfiguration:
+                        const SubtitleViewConfiguration(visible: false),
+                  )
+                else
+                  Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.play_circle_outline_rounded,
+                          size: 64,
+                          color: DelfanColors.accentAmber,
+                        ),
+                        const SizedBox(height: 12),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          child: Text(
                             widget.session.title,
+                            maxLines: 2,
+                            textAlign: TextAlign.center,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
-                          const SizedBox(height: 6),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 24),
-                            child: Text(
-                              widget.session.streamUrl,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: DelfanColors.textSecondary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  _buildSubtitleOverlay(context),
-                  // Buffering spinner overlay
-                  ValueListenableBuilder<bool>(
-                    valueListenable: _bufferingNotifier,
-                    builder: (context, buffering, _) {
-                      if (!buffering) return const SizedBox.shrink();
-                      return const IgnorePointer(
-                        child: Center(
-                          child: CircularProgressIndicator(
-                            key: ValueKey('player_buffering_spinner'),
-                          ),
                         ),
-                      );
-                    },
-                  ),
-                  // Error overlay with Retry & Back
-                  ValueListenableBuilder<String?>(
-                    valueListenable: _errorNotifier,
-                    builder: (context, error, _) {
-                      if (error == null) return const SizedBox.shrink();
-                      return Container(
-                        key: const ValueKey('player_error_overlay'),
-                        color: Colors.black.withValues(alpha: 0.82),
-                        alignment: Alignment.center,
-                        padding: const EdgeInsets.all(24),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 460),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.error_outline_rounded,
-                                size: 48,
-                                color: DelfanColors.danger,
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                strings.playbackErrorTitle,
-                                style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                error,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: DelfanColors.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(height: 18),
-                              Wrap(
-                                spacing: 12,
-                                children: [
-                                  FilledButton.icon(
-                                    key: const ValueKey('player_retry_btn'),
-                                    onPressed: () =>
-                                        _openSession(widget.session),
-                                    icon: const Icon(Icons.refresh_rounded),
-                                    label: Text(strings.retry),
-                                  ),
-                                  OutlinedButton.icon(
-                                    onPressed: _handleBackButton,
-                                    icon: const Icon(Icons.arrow_back_rounded),
-                                    label: Text(strings.back),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                  if (_showOsd)
-                    Column(
-                      children: [
-                        // Top OSD bar
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 14,
-                          ),
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                Colors.black.withValues(alpha: 0.85),
-                                Colors.transparent,
-                              ],
+                        const SizedBox(height: 6),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          child: Text(
+                            widget.session.streamUrl,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: DelfanColors.textSecondary,
                             ),
-                          ),
-                          child: Row(
-                            children: [
-                              IconButton(
-                                key: const ValueKey('player_back_btn'),
-                                onPressed: _handleBackButton,
-                                icon: const Icon(Icons.arrow_back_rounded),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      widget.session.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    if (widget
-                                            .session
-                                            .seasonTitle
-                                            .isNotEmpty ||
-                                        widget
-                                            .session
-                                            .qualityLabel
-                                            .isNotEmpty)
-                                      Text(
-                                        [
-                                          if (widget
-                                              .session
-                                              .seasonTitle
-                                              .isNotEmpty)
-                                            widget.session.seasonTitle,
-                                          if (widget
-                                              .session
-                                              .qualityLabel
-                                              .isNotEmpty)
-                                            widget.session.qualityLabel,
-                                        ].join(' • '),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          color: DelfanColors.textSecondary,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              if (nextEpisode != null)
-                                FilledButton.tonalIcon(
-                                  key: const ValueKey(
-                                    'player_next_episode_btn',
-                                  ),
-                                  onPressed: controller.playNextEpisode,
-                                  icon: const Icon(Icons.skip_next_rounded),
-                                  label: Text(nextEpisode.name),
-                                ),
-                            ],
-                          ),
-                        ),
-                        const Spacer(),
-                        // Bottom OSD controls
-                        Container(
-                          padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.bottomCenter,
-                              end: Alignment.topCenter,
-                              colors: [
-                                Colors.black.withValues(alpha: 0.90),
-                                Colors.transparent,
-                              ],
-                            ),
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              ValueListenableBuilder<Duration>(
-                                valueListenable: _durationNotifier,
-                                builder: (context, duration, _) {
-                                  return ValueListenableBuilder<Duration>(
-                                    valueListenable: _positionNotifier,
-                                    builder: (context, position, _) {
-                                      final maxSec = duration.inSeconds > 0
-                                          ? duration.inSeconds.toDouble()
-                                          : 3600.0;
-                                      final displaySec =
-                                          (_dragSeconds ??
-                                                  position.inSeconds.toDouble())
-                                              .clamp(0.0, maxSec);
-                                      final displayDur = Duration(
-                                        seconds: displaySec.round(),
-                                      );
-                                      return Row(
-                                        children: [
-                                          Text(
-                                            _formatClock(displayDur),
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                            ),
-                                          ),
-                                          Expanded(
-                                            child: Slider(
-                                              key: const ValueKey(
-                                                'player_seek_slider',
-                                              ),
-                                              value: displaySec,
-                                              max: maxSec,
-                                              onChanged: (val) {
-                                                _resetOsdTimer();
-                                                setState(
-                                                  () => _dragSeconds = val,
-                                                );
-                                              },
-                                              onChangeEnd: (val) async {
-                                                final pos = Duration(
-                                                  seconds: val.round(),
-                                                );
-                                                _positionNotifier.value = pos;
-                                                setState(
-                                                  () => _dragSeconds = null,
-                                                );
-                                                _focusNode.requestFocus();
-                                                await _player?.seek(pos);
-                                              },
-                                            ),
-                                          ),
-                                          Text(
-                                            _formatClock(duration),
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                            ),
-                                          ),
-                                        ],
-                                      );
-                                    },
-                                  );
-                                },
-                              ),
-                              Row(
-                                children: [
-                                  IconButton(
-                                    key: const ValueKey('player_play_pause_btn'),
-                                    onPressed: _togglePlayPause,
-                                    icon: Icon(
-                                      _isPlaying
-                                          ? Icons.pause_rounded
-                                          : Icons.play_arrow_rounded,
-                                    ),
-                                  ),
-                                  IconButton(
-                                    key: const ValueKey('player_rewind_btn'),
-                                    onPressed: () => _seekRelative(-10),
-                                    icon: const Icon(Icons.replay_10_rounded),
-                                  ),
-                                  IconButton(
-                                    key: const ValueKey('player_forward_btn'),
-                                    onPressed: () => _seekRelative(10),
-                                    icon: const Icon(Icons.forward_10_rounded),
-                                  ),
-                                  IconButton(
-                                    key: const ValueKey('player_mute_btn'),
-                                    onPressed: _toggleMute,
-                                    icon: Icon(
-                                      _isMuted
-                                          ? Icons.volume_off_rounded
-                                          : Icons.volume_up_rounded,
-                                    ),
-                                  ),
-                                  SizedBox(
-                                    width: 100,
-                                    child: Slider(
-                                      value: _isMuted ? 0.0 : _volume,
-                                      max: 100.0,
-                                      onChanged: _setVolume,
-                                    ),
-                                  ),
-                                  const Spacer(),
-                                  // Subtitle track switcher
-                                  _buildSubtitleMenuButton(strings),
-                                  const SizedBox(width: 12),
-                                  // Audio track switcher
-                                  if (_audioTracks.length > 1)
-                                    ConstrainedBox(
-                                      constraints: const BoxConstraints(
-                                        maxWidth: 150,
-                                      ),
-                                      child: DropdownButton<AudioTrack>(
-                                        isExpanded: true,
-                                        value:
-                                            _audioTracks.contains(
-                                                  _selectedAudioTrack,
-                                                )
-                                                ? _selectedAudioTrack
-                                                : null,
-                                        hint: const Icon(
-                                          Icons.audiotrack_rounded,
-                                          size: 18,
-                                        ),
-                                        items: [
-                                          for (final track in _audioTracks)
-                                            DropdownMenuItem(
-                                              value: track,
-                                              child: Text(
-                                                track.title ??
-                                                    track.language ??
-                                                    track.id,
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            ),
-                                        ],
-                                        onChanged: (track) async {
-                                          _focusNode.requestFocus();
-                                          if (track != null) {
-                                            setState(
-                                              () => _selectedAudioTrack = track,
-                                            );
-                                            await _player?.setAudioTrack(track);
-                                          }
-                                        },
-                                      ),
-                                    ),
-                                  // Playback speed
-                                  DropdownButton<double>(
-                                    key: const ValueKey('player_speed_dropdown'),
-                                    value: _rate,
-                                    items: const [
-                                      DropdownMenuItem(
-                                        value: 0.75,
-                                        child: Text('0.75x'),
-                                      ),
-                                      DropdownMenuItem(
-                                        value: 1.0,
-                                        child: Text('1.0x'),
-                                      ),
-                                      DropdownMenuItem(
-                                        value: 1.25,
-                                        child: Text('1.25x'),
-                                      ),
-                                      DropdownMenuItem(
-                                        value: 1.5,
-                                        child: Text('1.5x'),
-                                      ),
-                                      DropdownMenuItem(
-                                        value: 2.0,
-                                        child: Text('2.0x'),
-                                      ),
-                                    ],
-                                    onChanged: (val) {
-                                      if (val != null) {
-                                        _setRate(val);
-                                      }
-                                    },
-                                  ),
-                                  const SizedBox(width: 8),
-                                  IconButton(
-                                    key: const ValueKey('player_fullscreen_btn'),
-                                    onPressed: _toggleFullscreen,
-                                    icon: Icon(
-                                      _isFullscreen
-                                          ? Icons.fullscreen_exit_rounded
-                                          : Icons.fullscreen_rounded,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
                           ),
                         ),
                       ],
                     ),
-                ],
-              ),
+                  ),
+                Positioned.fill(
+                  child: GestureDetector(
+                    key: const ValueKey('player_touch_surface'),
+                    behavior: HitTestBehavior.translucent,
+                    onTap: () {
+                      _focusNode.requestFocus();
+                      if (_showOsd) {
+                        _osdTimer?.cancel();
+                        if (mounted) {
+                          setState(() => _showOsd = false);
+                        }
+                      } else {
+                        _resetOsdTimer();
+                      }
+                    },
+                    onDoubleTapDown: (details) {
+                      _lastDoubleTapX = details.localPosition.dx;
+                    },
+                    onDoubleTap: () {
+                      final tapX = _lastDoubleTapX;
+                      if (tapX == null) return;
+                      final isLeft = tapX < width / 2;
+                      unawaited(_seekRelative(isLeft ? -10 : 10));
+                      _showSeekFeedback(isLeft ? '-10s' : '+10s');
+                    },
+                  ),
+                ),
+                _buildSubtitleOverlay(effectiveSize),
+                if (_seekFeedbackLabel != null)
+                  IgnorePointer(
+                    child: Align(
+                      alignment: _seekFeedbackLabel!.startsWith('-')
+                          ? const Alignment(-0.5, 0)
+                          : const Alignment(0.5, 0),
+                      child: Container(
+                        key: const ValueKey('player_seek_feedback'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.72),
+                          borderRadius: BorderRadius.circular(28),
+                          border: Border.all(
+                            color: DelfanColors.accentAmber.withValues(
+                              alpha: 0.55,
+                            ),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _seekFeedbackLabel!.startsWith('-')
+                                  ? Icons.replay_10_rounded
+                                  : Icons.forward_10_rounded,
+                              color: DelfanColors.accentAmber,
+                              size: 22,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              _seekFeedbackLabel!,
+                              textDirection: TextDirection.ltr,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                // Buffering spinner overlay
+                ValueListenableBuilder<bool>(
+                  valueListenable: _bufferingNotifier,
+                  builder: (context, buffering, _) {
+                    if (!buffering) return const SizedBox.shrink();
+                    return const IgnorePointer(
+                      child: Center(
+                        child: CircularProgressIndicator(
+                          key: ValueKey('player_buffering_spinner'),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                // Error overlay with Retry & Back
+                ValueListenableBuilder<String?>(
+                  valueListenable: _errorNotifier,
+                  builder: (context, error, _) {
+                    if (error == null) return const SizedBox.shrink();
+                    return Container(
+                      key: const ValueKey('player_error_overlay'),
+                      color: Colors.black.withValues(alpha: 0.82),
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.all(24),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 460),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.error_outline_rounded,
+                              size: 48,
+                              color: DelfanColors.danger,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              strings.playbackErrorTitle,
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              error,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: DelfanColors.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 18),
+                            Wrap(
+                              spacing: 12,
+                              runSpacing: 8,
+                              alignment: WrapAlignment.center,
+                              children: [
+                                FilledButton.icon(
+                                  key: const ValueKey('player_retry_btn'),
+                                  onPressed: () =>
+                                      _openSession(widget.session),
+                                  icon: const Icon(Icons.refresh_rounded),
+                                  label: Text(strings.retry),
+                                ),
+                                OutlinedButton.icon(
+                                  onPressed: _handleBackButton,
+                                  icon: const Icon(Icons.arrow_back_rounded),
+                                  label: Text(strings.back),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                if (_showOsd)
+                  Column(
+                    children: [
+                      // Top OSD bar
+                      Container(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Colors.black.withValues(alpha: 0.85),
+                              Colors.transparent,
+                            ],
+                          ),
+                        ),
+                        child: SafeArea(
+                          bottom: false,
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: isCompact ? 12 : 20,
+                              vertical: isCompact ? 8 : 14,
+                            ),
+                            child: Row(
+                              children: [
+                                IconButton(
+                                  key: const ValueKey('player_back_btn'),
+                                  visualDensity: compactDensity,
+                                  onPressed: _handleBackButton,
+                                  icon: const Icon(Icons.arrow_back_rounded),
+                                ),
+                                SizedBox(width: isCompact ? 4 : 8),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        widget.session.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: isCompact ? 14 : 16,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      if (widget
+                                              .session
+                                              .seasonTitle
+                                              .isNotEmpty ||
+                                          widget
+                                              .session
+                                              .qualityLabel
+                                              .isNotEmpty)
+                                        Text(
+                                          [
+                                            if (widget
+                                                .session
+                                                .seasonTitle
+                                                .isNotEmpty)
+                                              widget.session.seasonTitle,
+                                            if (widget
+                                                .session
+                                                .qualityLabel
+                                                .isNotEmpty)
+                                              widget.session.qualityLabel,
+                                          ].join(' • '),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            color: DelfanColors.textSecondary,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                if (nextEpisode != null) ...[
+                                  const SizedBox(width: 8),
+                                  ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      maxWidth: isCompact ? 130 : 220,
+                                    ),
+                                    child: FilledButton.tonal(
+                                      key: const ValueKey(
+                                        'player_next_episode_btn',
+                                      ),
+                                      style: isCompact
+                                          ? FilledButton.styleFrom(
+                                              minimumSize: const Size(0, 34),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 10,
+                                                  ),
+                                              tapTargetSize:
+                                                  MaterialTapTargetSize
+                                                      .shrinkWrap,
+                                            )
+                                          : null,
+                                      onPressed: controller.playNextEpisode,
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            Icons.skip_next_rounded,
+                                            size: 18,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Flexible(
+                                            child: Text(
+                                              nextEpisode.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
+                      // Bottom OSD controls
+                      Container(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.bottomCenter,
+                            end: Alignment.topCenter,
+                            colors: [
+                              Colors.black.withValues(alpha: 0.90),
+                              Colors.transparent,
+                            ],
+                          ),
+                        ),
+                        child: SafeArea(
+                          top: false,
+                          child: Padding(
+                            padding: isCompact
+                                ? const EdgeInsets.fromLTRB(12, 8, 12, 12)
+                                : const EdgeInsets.fromLTRB(20, 12, 20, 18),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                ValueListenableBuilder<Duration>(
+                                  valueListenable: _durationNotifier,
+                                  builder: (context, duration, _) {
+                                    return ValueListenableBuilder<Duration>(
+                                      valueListenable: _positionNotifier,
+                                      builder: (context, position, _) {
+                                        final maxSec = duration.inSeconds > 0
+                                            ? duration.inSeconds.toDouble()
+                                            : 3600.0;
+                                        final displaySec =
+                                            (_dragSeconds ??
+                                                    position.inSeconds
+                                                        .toDouble())
+                                                .clamp(0.0, maxSec);
+                                        final displayDur = Duration(
+                                          seconds: displaySec.round(),
+                                        );
+                                        return Row(
+                                          children: [
+                                            Text(
+                                              _formatClock(displayDur),
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                            Expanded(
+                                              child: Slider(
+                                                key: const ValueKey(
+                                                  'player_seek_slider',
+                                                ),
+                                                value: displaySec,
+                                                max: maxSec,
+                                                onChanged: (val) {
+                                                  _resetOsdTimer();
+                                                  setState(
+                                                    () => _dragSeconds = val,
+                                                  );
+                                                },
+                                                onChangeEnd: (val) async {
+                                                  final pos = Duration(
+                                                    seconds: val.round(),
+                                                  );
+                                                  _positionNotifier.value = pos;
+                                                  setState(
+                                                    () => _dragSeconds = null,
+                                                  );
+                                                  _focusNode.requestFocus();
+                                                  await _player?.seek(pos);
+                                                },
+                                              ),
+                                            ),
+                                            Text(
+                                              _formatClock(duration),
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                          ],
+                                        );
+                                      },
+                                    );
+                                  },
+                                ),
+                                if (isNarrowPortrait) ...[
+                                  Row(
+                                    children: [
+                                      playPauseBtn,
+                                      rewindBtn,
+                                      forwardBtn,
+                                      const Spacer(),
+                                      muteBtn,
+                                    ],
+                                  ),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Row(
+                                          children: [
+                                            Flexible(child: subtitleBtn),
+                                            if (_audioTracks.length > 1) ...[
+                                              const SizedBox(width: 6),
+                                              Flexible(
+                                                child: _buildAudioDropdown(
+                                                  maxWidth: audioMaxWidth,
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      speedDropdown,
+                                      const SizedBox(width: 4),
+                                      fullscreenBtn,
+                                    ],
+                                  ),
+                                ] else
+                                  Row(
+                                    children: [
+                                      playPauseBtn,
+                                      rewindBtn,
+                                      forwardBtn,
+                                      muteBtn,
+                                      if (!isCompact)
+                                        SizedBox(
+                                          width: 100,
+                                          child: Slider(
+                                            value: _isMuted ? 0.0 : _volume,
+                                            max: 100.0,
+                                            onChanged: _setVolume,
+                                          ),
+                                        ),
+                                      Expanded(
+                                        child: Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.end,
+                                          children: [
+                                            Flexible(child: subtitleBtn),
+                                            if (_audioTracks.length > 1) ...[
+                                              SizedBox(
+                                                width: isCompact ? 6 : 12,
+                                              ),
+                                              Flexible(
+                                                child: _buildAudioDropdown(
+                                                  maxWidth: audioMaxWidth,
+                                                ),
+                                              ),
+                                            ],
+                                            SizedBox(width: isCompact ? 6 : 12),
+                                            speedDropdown,
+                                            SizedBox(width: isCompact ? 4 : 8),
+                                            fullscreenBtn,
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
             ),
           ),
         ),
       ),
+    );
+
+        if ((effectiveSize.width - mediaQuery.size.width).abs() > 0.5 ||
+            (effectiveSize.height - mediaQuery.size.height).abs() > 0.5) {
+          return MediaQuery(
+            data: mediaQuery.copyWith(size: effectiveSize),
+            child: widgetTree,
+          );
+        }
+        return widgetTree;
+      },
     );
   }
 }

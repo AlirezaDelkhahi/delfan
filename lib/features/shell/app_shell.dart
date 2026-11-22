@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/l10n/app_strings.dart';
 import '../../core/theme/delfan_theme.dart';
 import '../auth/login_dialog.dart';
 import '../catalog/catalog_screen.dart';
@@ -45,6 +46,98 @@ class _AppShellState extends State<AppShell> {
     final showCollection =
         controller.activeCollection != null || controller.isLoadingCollection;
 
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final mediaQuery = MediaQuery.of(context);
+        final effectiveSize =
+            constraints.hasBoundedWidth && constraints.hasBoundedHeight
+            ? constraints.biggest
+            : mediaQuery.size;
+        final width = effectiveSize.width;
+        final isCompact = width < 760;
+
+        final mainShell = isCompact
+            ? _buildCompactShell(
+                context,
+                controller: controller,
+                strings: strings,
+                showDetails: showDetails,
+                showCollection: showCollection,
+                showPlayer: showPlayer,
+              )
+            : _buildDesktopShell(
+                context,
+                controller: controller,
+                strings: strings,
+                width: width,
+                showDetails: showDetails,
+                showCollection: showCollection,
+                showPlayer: showPlayer,
+              );
+
+        final hasInternalBackTarget =
+            showPlayer ||
+            showDetails ||
+            showCollection ||
+            controller.currentSection != AppSection.home;
+
+        Widget content = PopScope<Object?>(
+          canPop: !hasInternalBackTarget,
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop) return;
+            if (showPlayer) {
+              controller.closePlayer();
+            } else if (showDetails) {
+              controller.closeDetails();
+            } else if (showCollection) {
+              controller.closeCollection();
+            } else if (controller.currentSection != AppSection.home) {
+              controller.selectSection(AppSection.home);
+            }
+          },
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Offstage(
+                offstage: showPlayer,
+                child: TickerMode(
+                  enabled: !showPlayer,
+                  child: mainShell,
+                ),
+              ),
+              if (showPlayer)
+                Scaffold(
+                  body: PlayerScreen(
+                    session: activePlayback,
+                    enableNativeEngine: widget.enableNativePlayerEngine,
+                  ),
+                ),
+            ],
+          ),
+        );
+
+        if ((effectiveSize.width - mediaQuery.size.width).abs() > 0.5 ||
+            (effectiveSize.height - mediaQuery.size.height).abs() > 0.5) {
+          content = MediaQuery(
+            data: mediaQuery.copyWith(size: effectiveSize),
+            child: content,
+          );
+        }
+
+        return content;
+      },
+    );
+  }
+
+  Widget _buildDesktopShell(
+    BuildContext context, {
+    required AppStateController controller,
+    required AppStrings strings,
+    required double width,
+    required bool showDetails,
+    required bool showCollection,
+    required bool showPlayer,
+  }) {
     final navDestinations = <(AppSection, IconData, String)>[
       (AppSection.home, Icons.home_rounded, strings.navHome),
       (AppSection.movies, Icons.movie_rounded, strings.navMovies),
@@ -58,12 +151,12 @@ class _AppShellState extends State<AppShell> {
       (d) => d.$1 == controller.currentSection,
     );
 
-    final mainShell = Scaffold(
+    return Scaffold(
       body: Row(
         children: [
           NavigationRail(
             backgroundColor: DelfanColors.surface,
-            extended: MediaQuery.sizeOf(context).width >= 1180,
+            extended: width >= 1180,
             selectedIndex: selectedIdx < 0 ? 0 : selectedIdx,
             onDestinationSelected: (idx) {
               controller.selectSection(navDestinations[idx].$1);
@@ -73,20 +166,8 @@ class _AppShellState extends State<AppShell> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: DelfanColors.accentAmber,
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    alignment: Alignment.center,
-                    child: const Icon(
-                      Icons.play_arrow_rounded,
-                      color: Colors.black,
-                    ),
-                  ),
-                  if (MediaQuery.sizeOf(context).width >= 1180) ...[
+                  _buildBrandBadge(size: 34),
+                  if (width >= 1180) ...[
                     const SizedBox(width: 10),
                     Text(
                       strings.appTitle,
@@ -165,16 +246,7 @@ class _AppShellState extends State<AppShell> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Container(
-                              width: 8,
-                              height: 8,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: controller.isVpnBlocked
-                                    ? DelfanColors.danger
-                                    : DelfanColors.success,
-                              ),
-                            ),
+                            _buildMirrorDot(controller),
                             const SizedBox(width: 6),
                             Text(
                               Uri.tryParse(controller.activeBaseUrl)?.host ??
@@ -209,137 +281,25 @@ class _AppShellState extends State<AppShell> {
                                 ? DelfanColors.accentAmber
                                 : null,
                           ),
-                          label: Text(
-                            controller.session!.name.isNotEmpty
-                                ? controller.session!.name
-                                : controller.session!.userName,
-                          ),
+                          label: Text(_accountDisplayName(controller)),
                         )
                       else
                         FilledButton.icon(
                           key: const ValueKey('topbar_login_btn'),
-                          onPressed: () {
-                            showDialog<bool>(
-                              context: context,
-                              builder: (_) => const LoginDialog(),
-                            );
-                          },
+                          onPressed: () => _openLoginDialog(context),
                           icon: const Icon(Icons.login_rounded, size: 16),
                           label: Text(strings.login),
                         ),
                     ],
                   ),
                 ),
-                // VPN Blocked warning banner
-                if (controller.isVpnBlocked)
-                  Container(
-                    key: const ValueKey('vpn_blocked_banner'),
-                    width: double.infinity,
-                    color: DelfanColors.danger.withValues(alpha: 0.18),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 10,
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.shield_outlined,
-                          color: DelfanColors.danger,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                strings.vpnBlockedTitle,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  color: DelfanColors.danger,
-                                ),
-                              ),
-                              Text(
-                                strings.vpnBlockedSubtitle,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: DelfanColors.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        FilledButton.tonalIcon(
-                          onPressed: controller.initialize,
-                          icon: const Icon(Icons.refresh_rounded, size: 16),
-                          label: Text(strings.retry),
-                        ),
-                      ],
-                    ),
-                  ),
-                // Non-VPN error / status notification bar
-                if (!controller.isVpnBlocked &&
-                    (controller.errorMessage != null ||
-                        controller.statusMessage != null))
-                  Container(
-                    width: double.infinity,
-                    color: controller.errorMessage != null
-                        ? DelfanColors.danger.withValues(alpha: 0.16)
-                        : DelfanColors.success.withValues(alpha: 0.16),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 8,
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          controller.errorMessage != null
-                              ? Icons.error_outline_rounded
-                              : Icons.info_outline_rounded,
-                          size: 18,
-                          color: controller.errorMessage != null
-                              ? DelfanColors.danger
-                              : DelfanColors.success,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            controller.errorMessage ??
-                                controller.statusMessage ??
-                                '',
-                            style: const TextStyle(fontSize: 13),
-                          ),
-                        ),
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          onPressed: controller.clearMessages,
-                          icon: const Icon(Icons.close_rounded, size: 16),
-                        ),
-                      ],
-                    ),
-                  ),
-                // Main viewport preserves underlying scroll state for Collection and Details.
+                ..._buildStatusBanners(controller, strings, isCompact: false),
                 Expanded(
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Offstage(
-                        offstage: showCollection || showDetails,
-                        child: TickerMode(
-                          enabled:
-                              !showCollection && !showDetails && !showPlayer,
-                          child: _buildSectionViewport(controller),
-                        ),
-                      ),
-                      if (showCollection)
-                        Offstage(
-                          offstage: showDetails,
-                          child: TickerMode(
-                            enabled: !showDetails && !showPlayer,
-                            child: const CollectionScreen(),
-                          ),
-                        ),
-                      if (showDetails) const DetailsScreen(),
-                    ],
+                  child: _buildContentStack(
+                    controller,
+                    showCollection: showCollection,
+                    showDetails: showDetails,
+                    showPlayer: showPlayer,
                   ),
                 ),
               ],
@@ -348,24 +308,387 @@ class _AppShellState extends State<AppShell> {
         ],
       ),
     );
+  }
 
+  Widget _buildCompactShell(
+    BuildContext context, {
+    required AppStateController controller,
+    required AppStrings strings,
+    required bool showDetails,
+    required bool showCollection,
+    required bool showPlayer,
+  }) {
+    final isSettingsTopLevel =
+        controller.currentSection == AppSection.settings &&
+        !showDetails &&
+        !showCollection;
+    final showBottomNav =
+        !showDetails &&
+        !showCollection &&
+        controller.currentSection != AppSection.settings;
+
+    final primaryDestinations = <(AppSection, IconData, String)>[
+      (AppSection.home, Icons.home_rounded, strings.navHome),
+      (AppSection.movies, Icons.movie_rounded, strings.navMovies),
+      (AppSection.series, Icons.live_tv_rounded, strings.navSeries),
+      (AppSection.search, Icons.search_rounded, strings.navSearch),
+      (AppSection.favorites, Icons.favorite_rounded, strings.navFavorites),
+    ];
+
+    final selectedIdx = primaryDestinations.indexWhere(
+      (d) => d.$1 == controller.currentSection,
+    );
+
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: DelfanColors.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        toolbarHeight: 56,
+        automaticallyImplyLeading: false,
+        titleSpacing: isSettingsTopLevel ? 0 : 12,
+        leading: isSettingsTopLevel
+            ? IconButton(
+                key: const ValueKey('mobile_settings_back_btn'),
+                tooltip: strings.back,
+                onPressed: () => controller.selectSection(AppSection.home),
+                icon: const Icon(Icons.arrow_back_rounded),
+              )
+            : null,
+        title: isSettingsTopLevel
+            ? Text(
+                strings.navSettings,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
+              )
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _buildBrandBadge(size: 30),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      strings.appTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Center(child: _buildMirrorDot(controller)),
+          ),
+          OutlinedButton(
+            key: const ValueKey('topbar_locale_switch_btn'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 32),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            onPressed: controller.toggleUiLocale,
+            child: Text(
+              controller.isPersian ? 'EN' : 'فا',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+          ),
+          const SizedBox(width: 6),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 112),
+            child: controller.session?.loggedIn == true
+                ? FilledButton.tonal(
+                    key: const ValueKey('topbar_account_btn'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 32),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: () =>
+                        controller.selectSection(AppSection.settings),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.person_rounded,
+                          size: 15,
+                          color: controller.session?.isVip == true
+                              ? DelfanColors.accentAmber
+                              : null,
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            _accountDisplayName(controller),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            softWrap: false,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : FilledButton(
+                    key: const ValueKey('topbar_login_btn'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 32),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: () => _openLoginDialog(context),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.login_rounded, size: 15),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            strings.login,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            softWrap: false,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+          ),
+          if (!isSettingsTopLevel)
+            IconButton(
+              key: const ValueKey('mobile_settings_btn'),
+              tooltip: strings.navSettings,
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              padding: const EdgeInsets.all(6),
+              onPressed: () => controller.selectSection(AppSection.settings),
+              icon: const Icon(Icons.settings_rounded, size: 20),
+            )
+          else
+            const SizedBox(width: 8),
+        ],
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, thickness: 1, color: DelfanColors.border),
+        ),
+      ),
+      body: Column(
+        children: [
+          ..._buildStatusBanners(controller, strings, isCompact: true),
+          Expanded(
+            child: _buildContentStack(
+              controller,
+              showCollection: showCollection,
+              showDetails: showDetails,
+              showPlayer: showPlayer,
+            ),
+          ),
+        ],
+      ),
+      bottomNavigationBar: showBottomNav
+          ? Container(
+              decoration: const BoxDecoration(
+                border: Border(top: BorderSide(color: DelfanColors.border)),
+              ),
+              child: NavigationBarTheme(
+                data: NavigationBarThemeData(
+                  backgroundColor: DelfanColors.surface,
+                  indicatorColor: DelfanColors.accentAmber.withValues(
+                    alpha: 0.18,
+                  ),
+                  labelTextStyle: WidgetStateProperty.resolveWith((states) {
+                    final selected = states.contains(WidgetState.selected);
+                    return TextStyle(
+                      fontSize: 11,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      color: selected
+                          ? DelfanColors.textPrimary
+                          : DelfanColors.textSecondary,
+                      overflow: TextOverflow.ellipsis,
+                    );
+                  }),
+                ),
+                child: NavigationBar(
+                  key: const ValueKey('mobile_bottom_nav'),
+                  height: 64,
+                  selectedIndex: selectedIdx < 0 ? 0 : selectedIdx,
+                  onDestinationSelected: (idx) {
+                    controller.selectSection(primaryDestinations[idx].$1);
+                  },
+                  destinations: [
+                    for (final d in primaryDestinations)
+                      NavigationDestination(
+                        icon: Icon(d.$2),
+                        label: d.$3,
+                      ),
+                  ],
+                ),
+              ),
+            )
+          : null,
+    );
+  }
+
+  Widget _buildBrandBadge({required double size}) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: DelfanColors.accentAmber,
+        borderRadius: BorderRadius.circular(size * 0.26),
+      ),
+      alignment: Alignment.center,
+      child: Icon(
+        Icons.play_arrow_rounded,
+        color: Colors.black,
+        size: size * 0.68,
+      ),
+    );
+  }
+
+  Widget _buildMirrorDot(AppStateController controller) {
+    return Container(
+      width: 8,
+      height: 8,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: controller.isVpnBlocked
+            ? DelfanColors.danger
+            : DelfanColors.success,
+      ),
+    );
+  }
+
+  String _accountDisplayName(AppStateController controller) {
+    final s = controller.session!;
+    return s.name.isNotEmpty ? s.name : s.userName;
+  }
+
+  void _openLoginDialog(BuildContext context) {
+    showDialog<bool>(
+      context: context,
+      builder: (_) => const LoginDialog(),
+    );
+  }
+
+  List<Widget> _buildStatusBanners(
+    AppStateController controller,
+    AppStrings strings, {
+    required bool isCompact,
+  }) {
+    final hPad = isCompact ? 14.0 : 20.0;
+    return [
+      if (controller.isVpnBlocked)
+        Container(
+          key: const ValueKey('vpn_blocked_banner'),
+          width: double.infinity,
+          color: DelfanColors.danger.withValues(alpha: 0.18),
+          padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 10),
+          child: Row(
+            children: [
+              const Icon(Icons.shield_outlined, color: DelfanColors.danger),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      strings.vpnBlockedTitle,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: DelfanColors.danger,
+                      ),
+                    ),
+                    Text(
+                      strings.vpnBlockedSubtitle,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: DelfanColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton.tonalIcon(
+                onPressed: controller.initialize,
+                icon: const Icon(Icons.refresh_rounded, size: 16),
+                label: Text(strings.retry),
+              ),
+            ],
+          ),
+        ),
+      if (!controller.isVpnBlocked &&
+          (controller.errorMessage != null || controller.statusMessage != null))
+        Container(
+          width: double.infinity,
+          color: controller.errorMessage != null
+              ? DelfanColors.danger.withValues(alpha: 0.16)
+              : DelfanColors.success.withValues(alpha: 0.16),
+          padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 8),
+          child: Row(
+            children: [
+              Icon(
+                controller.errorMessage != null
+                    ? Icons.error_outline_rounded
+                    : Icons.info_outline_rounded,
+                size: 18,
+                color: controller.errorMessage != null
+                    ? DelfanColors.danger
+                    : DelfanColors.success,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  controller.errorMessage ?? controller.statusMessage ?? '',
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: controller.clearMessages,
+                icon: const Icon(Icons.close_rounded, size: 16),
+              ),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  Widget _buildContentStack(
+    AppStateController controller, {
+    required bool showCollection,
+    required bool showDetails,
+    required bool showPlayer,
+  }) {
+    // Main viewport preserves underlying scroll state for Collection and Details.
     return Stack(
       fit: StackFit.expand,
       children: [
         Offstage(
-          offstage: showPlayer,
+          offstage: showCollection || showDetails,
           child: TickerMode(
-            enabled: !showPlayer,
-            child: mainShell,
+            enabled: !showCollection && !showDetails && !showPlayer,
+            child: _buildSectionViewport(controller),
           ),
         ),
-        if (showPlayer)
-          Scaffold(
-            body: PlayerScreen(
-              session: activePlayback,
-              enableNativeEngine: widget.enableNativePlayerEngine,
+        if (showCollection)
+          Offstage(
+            offstage: showDetails,
+            child: TickerMode(
+              enabled: !showDetails && !showPlayer,
+              child: const CollectionScreen(),
             ),
           ),
+        if (showDetails) const DetailsScreen(),
       ],
     );
   }

@@ -19,28 +19,40 @@ class CollectionScreen extends StatelessWidget {
     }
 
     final items = controller.collectionItems;
+    final isCompact = MediaQuery.sizeOf(context).width < 600;
+    final hPad = isCompact ? 16.0 : 24.0;
+    final gridSpacing = isCompact ? 12.0 : 16.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
+          padding: EdgeInsets.fromLTRB(hPad, isCompact ? 14 : 20, hPad, 12),
           child: Row(
             children: [
               OutlinedButton.icon(
                 key: const ValueKey('collection_back_btn'),
+                style: isCompact
+                    ? OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        minimumSize: const Size(0, 36),
+                      )
+                    : null,
                 onPressed: controller.closeCollection,
                 icon: const Icon(Icons.arrow_back_rounded, size: 18),
                 label: Text(strings.back),
               ),
-              const SizedBox(width: 16),
+              SizedBox(width: isCompact ? 12 : 16),
               Expanded(
                 child: Text(
                   collection.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 22,
+                  style: TextStyle(
+                    fontSize: isCompact ? 18 : 22,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -63,16 +75,16 @@ class CollectionScreen extends StatelessWidget {
                   : CustomScrollView(
                       slivers: [
                         SliverPadding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 24,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: hPad,
                             vertical: 8,
                           ),
                           sliver: SliverGrid(
                             gridDelegate:
-                                const SliverGridDelegateWithMaxCrossAxisExtent(
-                                  maxCrossAxisExtent: 195,
-                                  mainAxisSpacing: 16,
-                                  crossAxisSpacing: 16,
+                                SliverGridDelegateWithMaxCrossAxisExtent(
+                                  maxCrossAxisExtent: isCompact ? 160 : 195,
+                                  mainAxisSpacing: gridSpacing,
+                                  crossAxisSpacing: gridSpacing,
                                   childAspectRatio: 0.66,
                                 ),
                             delegate: SliverChildBuilderDelegate(

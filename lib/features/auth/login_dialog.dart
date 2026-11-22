@@ -51,42 +51,44 @@ class _LoginDialogState extends State<LoginDialog> {
     return AlertDialog(
       backgroundColor: DelfanColors.surface,
       title: Text(strings.login),
-      content: SizedBox(
-        width: 360,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              key: const ValueKey('login_phone_field'),
-              controller: _phoneCtrl,
-              keyboardType: TextInputType.phone,
-              decoration: InputDecoration(
-                labelText: strings.phoneLabel,
-                prefixIcon: const Icon(Icons.phone_android_rounded),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const ValueKey('login_password_field'),
-              controller: _passCtrl,
-              obscureText: true,
-              decoration: InputDecoration(
-                labelText: strings.passwordLabel,
-                prefixIcon: const Icon(Icons.lock_outline_rounded),
-              ),
-              onSubmitted: (_) => _submit(),
-            ),
-            if (_localError != null) ...[
-              const SizedBox(height: 12),
-              Text(
-                _localError!,
-                style: const TextStyle(
-                  color: DelfanColors.danger,
-                  fontSize: 12,
+      content: SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                key: const ValueKey('login_phone_field'),
+                controller: _phoneCtrl,
+                keyboardType: TextInputType.phone,
+                decoration: InputDecoration(
+                  labelText: strings.phoneLabel,
+                  prefixIcon: const Icon(Icons.phone_android_rounded),
                 ),
               ),
+              const SizedBox(height: 12),
+              TextField(
+                key: const ValueKey('login_password_field'),
+                controller: _passCtrl,
+                obscureText: true,
+                decoration: InputDecoration(
+                  labelText: strings.passwordLabel,
+                  prefixIcon: const Icon(Icons.lock_outline_rounded),
+                ),
+                onSubmitted: (_) => _submit(),
+              ),
+              if (_localError != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  _localError!,
+                  style: const TextStyle(
+                    color: DelfanColors.danger,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
       actions: [

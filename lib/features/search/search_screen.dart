@@ -21,6 +21,7 @@ class _SearchScreenState extends State<SearchScreen> {
   late final TextEditingController _imdbCtrl;
   String _lastObservedControllerQuery = '';
   bool _showFilters = true;
+  bool _didInitFilters = false;
 
   @override
   void initState() {
@@ -33,6 +34,15 @@ class _SearchScreenState extends State<SearchScreen> {
     _yearToCtrl = TextEditingController(text: q.yearTo);
     _imdbCtrl = TextEditingController(text: q.imdb);
     _controller.addListener(_onControllerChanged);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_didInitFilters) {
+      _didInitFilters = true;
+      _showFilters = MediaQuery.sizeOf(context).width >= 760;
+    }
   }
 
   void _onControllerChanged() {
@@ -100,11 +110,29 @@ class _SearchScreenState extends State<SearchScreen> {
       'SerieKansel',
     };
 
+    final isCompact = MediaQuery.sizeOf(context).width < 600;
+    final hPad = isCompact ? 16.0 : 24.0;
+    final gridSpacing = isCompact ? 12.0 : 16.0;
+
+    void submitSearch() {
+      final clean = _queryCtrl.text.trim();
+      _lastObservedControllerQuery = clean;
+      controller.updateSearchQuery(
+        q.copyWith(
+          query: clean,
+          yearFrom: _yearFromCtrl.text.trim(),
+          yearTo: _yearToCtrl.text.trim(),
+          imdb: _imdbCtrl.text.trim(),
+        ),
+      );
+      controller.runSearch(reset: true);
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
+          padding: EdgeInsets.fromLTRB(hPad, isCompact ? 14 : 20, hPad, 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -128,44 +156,59 @@ class _SearchScreenState extends State<SearchScreen> {
                       },
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  FilledButton.icon(
-                    key: const ValueKey('search_submit_btn'),
-                    onPressed: () {
-                      final clean = _queryCtrl.text.trim();
-                      _lastObservedControllerQuery = clean;
-                      controller.updateSearchQuery(
-                        q.copyWith(
-                          query: clean,
-                          yearFrom: _yearFromCtrl.text.trim(),
-                          yearTo: _yearToCtrl.text.trim(),
-                          imdb: _imdbCtrl.text.trim(),
-                        ),
-                      );
-                      controller.runSearch(reset: true);
-                    },
-                    icon: const Icon(Icons.search_rounded),
-                    label: Text(strings.applySearch),
-                  ),
-                  const SizedBox(width: 8),
-                  OutlinedButton.icon(
-                    onPressed: () =>
-                        setState(() => _showFilters = !_showFilters),
-                    icon: const Icon(Icons.tune_rounded),
-                    label: Text(strings.advancedFilters),
-                  ),
+                  if (isCompact) ...[
+                    const SizedBox(width: 8),
+                    IconButton.filled(
+                      key: const ValueKey('search_submit_btn'),
+                      tooltip: strings.applySearch,
+                      onPressed: submitSearch,
+                      icon: const Icon(Icons.search_rounded),
+                    ),
+                    const SizedBox(width: 6),
+                    IconButton.outlined(
+                      key: const ValueKey('search_filters_toggle_btn'),
+                      tooltip: strings.advancedFilters,
+                      onPressed: () =>
+                          setState(() => _showFilters = !_showFilters),
+                      icon: Icon(
+                        _showFilters
+                            ? Icons.filter_list_off_rounded
+                            : Icons.tune_rounded,
+                      ),
+                    ),
+                  ] else ...[
+                    const SizedBox(width: 12),
+                    FilledButton.icon(
+                      key: const ValueKey('search_submit_btn'),
+                      onPressed: submitSearch,
+                      icon: const Icon(Icons.search_rounded),
+                      label: Text(strings.applySearch),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      key: const ValueKey('search_filters_toggle_btn'),
+                      onPressed: () =>
+                          setState(() => _showFilters = !_showFilters),
+                      icon: const Icon(Icons.tune_rounded),
+                      label: Text(strings.advancedFilters),
+                    ),
+                  ],
                 ],
               ),
               if (_showFilters) ...[
                 const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: DelfanColors.card,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: DelfanColors.border),
-                  ),
-                  child: Wrap(
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 260),
+                  child: SingleChildScrollView(
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: DelfanColors.card,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: DelfanColors.border),
+                      ),
+                      child: Wrap(
                     spacing: 12,
                     runSpacing: 12,
                     crossAxisAlignment: WrapCrossAlignment.center,
@@ -191,136 +234,232 @@ class _SearchScreenState extends State<SearchScreen> {
                           q.copyWith(mediaType: 'serie'),
                         ),
                       ),
-                      DropdownButton<String>(
-                        key: const ValueKey('search_dub_dropdown'),
-                        value: dubValues.contains(q.dub) ? q.dub : '',
-                        items: [
-                          DropdownMenuItem(
-                            value: '',
-                            child: Text(strings.dubAll),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: isCompact ? 220 : double.infinity,
+                        ),
+                        child: DropdownButton<String>(
+                          key: const ValueKey('search_dub_dropdown'),
+                          isExpanded: isCompact,
+                          value: dubValues.contains(q.dub) ? q.dub : '',
+                          items: [
+                            DropdownMenuItem(
+                              value: '',
+                              child: Text(
+                                strings.dubAll,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            DropdownMenuItem(
+                              value: 'dub',
+                              child: Text(
+                                strings.dubDubbed,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            DropdownMenuItem(
+                              value: 'sub',
+                              child: Text(
+                                strings.dubSubbed,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            DropdownMenuItem(
+                              value: 'nosub',
+                              child: Text(
+                                strings.dubNoSub,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                          onChanged: (val) => controller.updateSearchQuery(
+                            q.copyWith(dub: val ?? ''),
                           ),
-                          DropdownMenuItem(
-                            value: 'dub',
-                            child: Text(strings.dubDubbed),
-                          ),
-                          DropdownMenuItem(
-                            value: 'sub',
-                            child: Text(strings.dubSubbed),
-                          ),
-                          DropdownMenuItem(
-                            value: 'nosub',
-                            child: Text(strings.dubNoSub),
-                          ),
-                        ],
-                        onChanged: (val) => controller.updateSearchQuery(
-                          q.copyWith(dub: val ?? ''),
                         ),
                       ),
                       if (uniqueGenres.isNotEmpty)
-                        DropdownButton<String>(
-                          key: const ValueKey('search_genre_dropdown'),
-                          value: seenGenreIds.contains(q.genre) ? q.genre : '',
-                          hint: Text(strings.genreLabel),
-                          items: [
-                            DropdownMenuItem(
-                              value: '',
-                              child: Text(strings.genreLabel),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: isCompact ? 220 : double.infinity,
+                          ),
+                          child: DropdownButton<String>(
+                            key: const ValueKey('search_genre_dropdown'),
+                            isExpanded: isCompact,
+                            value:
+                                seenGenreIds.contains(q.genre) ? q.genre : '',
+                            hint: Text(
+                              strings.genreLabel,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            for (final g in uniqueGenres)
+                            items: [
                               DropdownMenuItem(
-                                value: g.id.trim(),
-                                child: Text(g.name),
+                                value: '',
+                                child: Text(
+                                  strings.genreLabel,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
-                          ],
-                          onChanged: (val) => controller.updateSearchQuery(
-                            q.copyWith(genre: val ?? ''),
+                              for (final g in uniqueGenres)
+                                DropdownMenuItem(
+                                  value: g.id.trim(),
+                                  child: Text(
+                                    g.name,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                            ],
+                            onChanged: (val) => controller.updateSearchQuery(
+                              q.copyWith(genre: val ?? ''),
+                            ),
                           ),
                         ),
                       if (uniqueCountries.isNotEmpty)
-                        DropdownButton<String>(
-                          key: const ValueKey('search_country_dropdown'),
-                          value: seenCountryIds.contains(q.country)
-                              ? q.country
-                              : '',
-                          hint: Text(strings.countryLabel),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: isCompact ? 220 : double.infinity,
+                          ),
+                          child: DropdownButton<String>(
+                            key: const ValueKey('search_country_dropdown'),
+                            isExpanded: isCompact,
+                            value: seenCountryIds.contains(q.country)
+                                ? q.country
+                                : '',
+                            hint: Text(
+                              strings.countryLabel,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            items: [
+                              DropdownMenuItem(
+                                value: '',
+                                child: Text(
+                                  strings.countryLabel,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              for (final c in uniqueCountries)
+                                DropdownMenuItem(
+                                  value: c.id.trim(),
+                                  child: Text(
+                                    c.name,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                            ],
+                            onChanged: (val) => controller.updateSearchQuery(
+                              q.copyWith(country: val ?? ''),
+                            ),
+                          ),
+                        ),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: isCompact ? 220 : double.infinity,
+                        ),
+                        child: DropdownButton<String>(
+                          key: const ValueKey('search_sort_dropdown'),
+                          isExpanded: isCompact,
+                          value: sortValues.contains(q.sortBy) ? q.sortBy : '',
                           items: [
                             DropdownMenuItem(
                               value: '',
-                              child: Text(strings.countryLabel),
-                            ),
-                            for (final c in uniqueCountries)
-                              DropdownMenuItem(
-                                value: c.id.trim(),
-                                child: Text(c.name),
+                              child: Text(
+                                strings.defaultSort,
+                                overflow: TextOverflow.ellipsis,
                               ),
+                            ),
+                            DropdownMenuItem(
+                              value: 'YearNew',
+                              child: Text(
+                                strings.sortYearNew,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            DropdownMenuItem(
+                              value: 'YearOld',
+                              child: Text(
+                                strings.sortYearOld,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            DropdownMenuItem(
+                              value: 'ImdbLager',
+                              child: Text(
+                                strings.sortImdbHigh,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            DropdownMenuItem(
+                              value: 'ImdbSmall',
+                              child: Text(
+                                strings.sortImdbLow,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            DropdownMenuItem(
+                              value: 'NewMovie',
+                              child: Text(
+                                strings.sortNewest,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            DropdownMenuItem(
+                              value: 'OldMovie',
+                              child: Text(
+                                strings.sortOldest,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
                           ],
                           onChanged: (val) => controller.updateSearchQuery(
-                            q.copyWith(country: val ?? ''),
+                            q.copyWith(sortBy: val ?? ''),
                           ),
-                        ),
-                      DropdownButton<String>(
-                        key: const ValueKey('search_sort_dropdown'),
-                        value: sortValues.contains(q.sortBy) ? q.sortBy : '',
-                        items: [
-                          DropdownMenuItem(
-                            value: '',
-                            child: Text(strings.defaultSort),
-                          ),
-                          DropdownMenuItem(
-                            value: 'YearNew',
-                            child: Text(strings.sortYearNew),
-                          ),
-                          DropdownMenuItem(
-                            value: 'YearOld',
-                            child: Text(strings.sortYearOld),
-                          ),
-                          DropdownMenuItem(
-                            value: 'ImdbLager',
-                            child: Text(strings.sortImdbHigh),
-                          ),
-                          DropdownMenuItem(
-                            value: 'ImdbSmall',
-                            child: Text(strings.sortImdbLow),
-                          ),
-                          DropdownMenuItem(
-                            value: 'NewMovie',
-                            child: Text(strings.sortNewest),
-                          ),
-                          DropdownMenuItem(
-                            value: 'OldMovie',
-                            child: Text(strings.sortOldest),
-                          ),
-                        ],
-                        onChanged: (val) => controller.updateSearchQuery(
-                          q.copyWith(sortBy: val ?? ''),
                         ),
                       ),
                       if (q.mediaType != 'movie')
-                        DropdownButton<String>(
-                          key: const ValueKey('search_series_status_dropdown'),
-                          value: seriesStatusValues.contains(q.stateSerie)
-                              ? q.stateSerie
-                              : '',
-                          items: [
-                            DropdownMenuItem(
-                              value: '',
-                              child: Text(strings.statusAll),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: isCompact ? 220 : double.infinity,
+                          ),
+                          child: DropdownButton<String>(
+                            key: const ValueKey(
+                              'search_series_status_dropdown',
                             ),
-                            DropdownMenuItem(
-                              value: 'SerieInPlay',
-                              child: Text(strings.statusOngoing),
+                            isExpanded: isCompact,
+                            value: seriesStatusValues.contains(q.stateSerie)
+                                ? q.stateSerie
+                                : '',
+                            items: [
+                              DropdownMenuItem(
+                                value: '',
+                                child: Text(
+                                  strings.statusAll,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              DropdownMenuItem(
+                                value: 'SerieInPlay',
+                                child: Text(
+                                  strings.statusOngoing,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              DropdownMenuItem(
+                                value: 'SerieEnd',
+                                child: Text(
+                                  strings.statusEnded,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              DropdownMenuItem(
+                                value: 'SerieKansel',
+                                child: Text(
+                                  strings.statusCanceled,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                            onChanged: (val) => controller.updateSearchQuery(
+                              q.copyWith(stateSerie: val ?? ''),
                             ),
-                            DropdownMenuItem(
-                              value: 'SerieEnd',
-                              child: Text(strings.statusEnded),
-                            ),
-                            DropdownMenuItem(
-                              value: 'SerieKansel',
-                              child: Text(strings.statusCanceled),
-                            ),
-                          ],
-                          onChanged: (val) => controller.updateSearchQuery(
-                            q.copyWith(stateSerie: val ?? ''),
                           ),
                         ),
                       SizedBox(
@@ -371,6 +510,8 @@ class _SearchScreenState extends State<SearchScreen> {
                     ],
                   ),
                 ),
+                  ),
+                ),
               ],
             ],
           ),
@@ -390,16 +531,16 @@ class _SearchScreenState extends State<SearchScreen> {
                   : CustomScrollView(
                       slivers: [
                         SliverPadding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 24,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: hPad,
                             vertical: 8,
                           ),
                           sliver: SliverGrid(
                             gridDelegate:
-                                const SliverGridDelegateWithMaxCrossAxisExtent(
-                                  maxCrossAxisExtent: 195,
-                                  mainAxisSpacing: 16,
-                                  crossAxisSpacing: 16,
+                                SliverGridDelegateWithMaxCrossAxisExtent(
+                                  maxCrossAxisExtent: isCompact ? 160 : 195,
+                                  mainAxisSpacing: gridSpacing,
+                                  crossAxisSpacing: gridSpacing,
                                   childAspectRatio: 0.66,
                                 ),
                             delegate: SliverChildBuilderDelegate(

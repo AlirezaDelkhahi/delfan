@@ -86,18 +86,72 @@ class _SettingsScreenState extends State<SettingsScreen> {
         (session?.languegTitleMovies ?? 'Fa').trim().toLowerCase();
     final isCatalogEn = activeTitleLang == 'en';
     final typedCustomPath = _customPathCtrl.text.trim();
+    final isCompact = MediaQuery.sizeOf(context).width < 600;
+    final pad = isCompact ? 16.0 : 24.0;
+    final cardPad = isCompact ? 16.0 : 20.0;
+
+    final uiLanguageSelector = SegmentedButton<String>(
+      segments: const [
+        ButtonSegment(value: 'fa', label: Text('فارسی (RTL)')),
+        ButtonSegment(value: 'en', label: Text('English (LTR)')),
+      ],
+      selected: <String>{cfg.uiLocale},
+      onSelectionChanged: (sel) {
+        if (sel.first != cfg.uiLocale) {
+          controller.toggleUiLocale();
+        }
+      },
+    );
+
+    final catalogTitleLanguageControls = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        if (!isCatalogEn)
+          FilledButton.tonal(
+            onPressed: isLoggedIn
+                ? () => controller.changeCatalogTitleLanguage('Fa')
+                : null,
+            child: const Text('فارسی (Fa)'),
+          )
+        else
+          OutlinedButton(
+            onPressed: isLoggedIn
+                ? () => controller.changeCatalogTitleLanguage('Fa')
+                : null,
+            child: const Text('فارسی (Fa)'),
+          ),
+        if (isCatalogEn)
+          FilledButton.tonal(
+            onPressed: isLoggedIn
+                ? () => controller.changeCatalogTitleLanguage('EN')
+                : null,
+            child: const Text('English (EN)'),
+          )
+        else
+          OutlinedButton(
+            onPressed: isLoggedIn
+                ? () => controller.changeCatalogTitleLanguage('EN')
+                : null,
+            child: const Text('English (EN)'),
+          ),
+      ],
+    );
 
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(pad),
       children: [
         Text(
           strings.navSettings,
-          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+          style: TextStyle(
+            fontSize: isCompact ? 20 : 24,
+            fontWeight: FontWeight.w800,
+          ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
         // Account card
         Container(
-          padding: const EdgeInsets.all(20),
+          padding: EdgeInsets.all(cardPad),
           decoration: BoxDecoration(
             color: DelfanColors.card,
             borderRadius: BorderRadius.circular(14),
@@ -181,10 +235,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
         // Preferences & Player card
         Container(
-          padding: const EdgeInsets.all(20),
+          padding: EdgeInsets.all(cardPad),
           decoration: BoxDecoration(
             color: DelfanColors.card,
             borderRadius: BorderRadius.circular(14),
@@ -201,154 +255,121 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(child: Text(strings.uiLanguage)),
-                  SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(value: 'fa', label: Text('فارسی (RTL)')),
-                      ButtonSegment(value: 'en', label: Text('English (LTR)')),
-                    ],
-                    selected: <String>{cfg.uiLocale},
-                    onSelectionChanged: (sel) {
-                      if (sel.first != cfg.uiLocale) {
-                        controller.toggleUiLocale();
-                      }
-                    },
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(child: Text(strings.catalogTitleLanguage)),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      if (!isCatalogEn)
-                        FilledButton.tonal(
-                          onPressed: isLoggedIn
-                              ? () =>
-                                  controller.changeCatalogTitleLanguage('Fa')
-                              : null,
-                          child: const Text('فارسی (Fa)'),
-                        )
-                      else
-                        OutlinedButton(
-                          onPressed: isLoggedIn
-                              ? () =>
-                                  controller.changeCatalogTitleLanguage('Fa')
-                              : null,
-                          child: const Text('فارسی (Fa)'),
-                        ),
-                      if (isCatalogEn)
-                        FilledButton.tonal(
-                          onPressed: isLoggedIn
-                              ? () =>
-                                  controller.changeCatalogTitleLanguage('EN')
-                              : null,
-                          child: const Text('English (EN)'),
-                        )
-                      else
-                        OutlinedButton(
-                          onPressed: isLoggedIn
-                              ? () =>
-                                  controller.changeCatalogTitleLanguage('EN')
-                              : null,
-                          child: const Text('English (EN)'),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(child: Text(strings.defaultPlayerLabel)),
-                  DropdownButton<String>(
-                    key: const ValueKey('settings_default_player_dropdown'),
-                    value: cfg.defaultPlayer,
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'builtin',
-                        child: Text('Built-in (media_kit / libmpv)'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'vlc',
-                        child: Text('VLC Media Player'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'mpv',
-                        child: Text('External mpv'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'custom',
-                        child: Text('Custom Executable'),
-                      ),
-                    ],
-                    onChanged: (val) {
-                      if (val != null) {
-                        controller.setDefaultPlayer(
-                          val,
-                          customPath: _customPathCtrl.text.trim(),
-                        );
-                      }
-                    },
-                  ),
-                ],
-              ),
-              if (cfg.defaultPlayer == 'custom') ...[
-                const SizedBox(height: 12),
+              if (isCompact) ...[
+                Text(strings.uiLanguage),
+                const SizedBox(height: 10),
+                uiLanguageSelector,
+              ] else
                 Row(
                   children: [
-                    Expanded(
-                      child: TextField(
-                        key: const ValueKey('settings_custom_player_field'),
-                        controller: _customPathCtrl,
-                        decoration: InputDecoration(
-                          labelText: strings.customPlayerPathLabel,
-                          hintText: '/usr/bin/celluloid',
+                    Expanded(child: Text(strings.uiLanguage)),
+                    uiLanguageSelector,
+                  ],
+                ),
+              const SizedBox(height: 16),
+              if (isCompact) ...[
+                Text(strings.catalogTitleLanguage),
+                const SizedBox(height: 10),
+                catalogTitleLanguageControls,
+              ] else
+                Row(
+                  children: [
+                    Expanded(child: Text(strings.catalogTitleLanguage)),
+                    catalogTitleLanguageControls,
+                  ],
+                ),
+              if (controller.supportsExternalPlayers) ...[
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(child: Text(strings.defaultPlayerLabel)),
+                    DropdownButton<String>(
+                      key: const ValueKey('settings_default_player_dropdown'),
+                      value: cfg.defaultPlayer,
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'builtin',
+                          child: Text('Built-in (media_kit / libmpv)'),
                         ),
-                        onChanged: _onCustomPathChanged,
-                        onSubmitted: (_) => _saveCustomPlayer(),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    FilledButton.tonalIcon(
-                      key: const ValueKey('settings_save_custom_player_btn'),
-                      onPressed: _saveCustomPlayer,
-                      icon: const Icon(Icons.save_rounded, size: 18),
-                      label: Text(strings.save),
+                        DropdownMenuItem(
+                          value: 'vlc',
+                          child: Text('VLC Media Player'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'mpv',
+                          child: Text('External mpv'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'custom',
+                          child: Text('Custom Executable'),
+                        ),
+                      ],
+                      onChanged: (val) {
+                        if (val != null) {
+                          controller.setDefaultPlayer(
+                            val,
+                            customPath: _customPathCtrl.text.trim(),
+                          );
+                        }
+                      },
                     ),
                   ],
                 ),
-                if (typedCustomPath.isNotEmpty) ...[
-                  const SizedBox(height: 8),
+                if (cfg.defaultPlayer == 'custom') ...[
+                  const SizedBox(height: 12),
                   Row(
                     children: [
-                      Icon(
-                        _isCustomPathValid
-                            ? Icons.check_circle_outline_rounded
-                            : Icons.warning_amber_rounded,
-                        size: 16,
-                        color: _isCustomPathValid
-                            ? DelfanColors.success
-                            : DelfanColors.danger,
+                      Expanded(
+                        child: TextField(
+                          key: const ValueKey('settings_custom_player_field'),
+                          controller: _customPathCtrl,
+                          decoration: InputDecoration(
+                            labelText: strings.customPlayerPathLabel,
+                            hintText: '/usr/bin/celluloid',
+                          ),
+                          onChanged: _onCustomPathChanged,
+                          onSubmitted: (_) => _saveCustomPlayer(),
+                        ),
                       ),
-                      const SizedBox(width: 6),
-                      Text(
-                        _isCustomPathValid
-                            ? strings.customPlayerFound
-                            : strings.customPlayerNotFound,
-                        style: TextStyle(
-                          fontSize: 12,
+                      const SizedBox(width: 10),
+                      FilledButton.tonalIcon(
+                        key: const ValueKey('settings_save_custom_player_btn'),
+                        onPressed: _saveCustomPlayer,
+                        icon: const Icon(Icons.save_rounded, size: 18),
+                        label: Text(strings.save),
+                      ),
+                    ],
+                  ),
+                  if (typedCustomPath.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Icon(
+                          _isCustomPathValid
+                              ? Icons.check_circle_outline_rounded
+                              : Icons.warning_amber_rounded,
+                          size: 16,
                           color: _isCustomPathValid
                               ? DelfanColors.success
                               : DelfanColors.danger,
                         ),
-                      ),
-                    ],
-                  ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            _isCustomPathValid
+                                ? strings.customPlayerFound
+                                : strings.customPlayerNotFound,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: _isCustomPathValid
+                                  ? DelfanColors.success
+                                  : DelfanColors.danger,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ],
               const SizedBox(height: 16),
@@ -360,10 +381,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
         // Mirror & Diagnostics (masked IDs, zero raw tokens)
         Container(
-          padding: const EdgeInsets.all(20),
+          padding: EdgeInsets.all(cardPad),
           decoration: BoxDecoration(
             color: DelfanColors.card,
             borderRadius: BorderRadius.circular(14),

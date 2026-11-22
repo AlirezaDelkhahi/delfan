@@ -1,4 +1,5 @@
 .git
+android/
 build/
 .dart_tool/
 dist/

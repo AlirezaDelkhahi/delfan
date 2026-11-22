@@ -7,7 +7,7 @@ class AppStrings {
 
   String tr(String en, String fa) => isFa ? fa : en;
 
-  String get appTitle => tr('Delfan Linux', 'دلفان لینوکس');
+  String get appTitle => tr('Delfan', 'دلفان');
   String get navHome => tr('Home', 'ویترین');
   String get navMovies => tr('Movies', 'فیلم‌ها');
   String get navSeries => tr('Series', 'سریال‌ها');

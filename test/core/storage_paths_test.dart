@@ -1,0 +1,74 @@
+import 'dart:io';
+
+import 'package:delfan_linux/core/storage/config_store.dart';
+import 'package:delfan_linux/core/storage/history_store.dart';
+import 'package:delfan_linux/core/storage/history_store_interface.dart';
+import 'package:delfan_linux/core/storage/storage_paths.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+
+void main() {
+  group('resolveStoragePaths', () {
+    test('preserves Linux desktop ~/.config paths when not mobile', () async {
+      var providerCalled = false;
+      final paths = await resolveStoragePaths(
+        isMobileOverride: false,
+        supportDirProvider: () async {
+          providerCalled = true;
+          return Directory('/tmp/unused');
+        },
+      );
+
+      expect(providerCalled, isFalse);
+      expect(paths.configPath, defaultConfigFilePath());
+      expect(paths.historyPath, defaultHistoryFilePath());
+      expect(
+        paths.configPath,
+        endsWith(p.join('.config', 'delfan-linux', 'config.json')),
+      );
+      expect(
+        paths.historyPath,
+        endsWith(p.join('.config', 'delfan-linux', 'history.json')),
+      );
+    });
+
+    test('resolves app support directory paths on mobile and persists stores', () async {
+      final tmpDir = Directory.systemTemp.createTempSync('delfan_mobile_paths_');
+      addTearDown(() {
+        if (tmpDir.existsSync()) {
+          tmpDir.deleteSync(recursive: true);
+        }
+      });
+
+      final paths = await resolveStoragePaths(
+        isMobileOverride: true,
+        supportDirProvider: () async => tmpDir,
+      );
+
+      expect(paths.configPath, p.join(tmpDir.path, 'config.json'));
+      expect(paths.historyPath, p.join(tmpDir.path, 'history.json'));
+
+      final configStore = FileConfigStore(filePath: paths.configPath);
+      final loadedConfig = configStore.load();
+      expect(loadedConfig.androidId, isNotEmpty);
+      expect(File(paths.configPath).existsSync(), isTrue);
+
+      final historyStore = FileHistoryStore(filePath: paths.historyPath);
+      historyStore.saveProgress(
+        WatchProgressEntry(
+          mediaId: 'm1',
+          title: 'Mobile Film',
+          posterUrl: '',
+          isMovie: true,
+          linkId: 'l1',
+          qualityLabel: '1080p',
+          positionSeconds: 120,
+          durationSeconds: 600,
+          updatedAt: DateTime.utc(2026, 1, 1),
+        ),
+      );
+      expect(File(paths.historyPath).existsSync(), isTrue);
+      expect(historyStore.getEntry('m1')?.positionSeconds, 120);
+    });
+  });
+}

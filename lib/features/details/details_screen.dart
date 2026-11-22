@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/api/models/media_details.dart';
 import '../../core/api/models/media_item.dart';
+import '../../core/l10n/app_strings.dart';
 import '../../core/player/external_player_interface.dart';
 import '../../core/theme/delfan_theme.dart';
 import '../shell/app_state_controller.dart';
@@ -30,10 +31,50 @@ class DetailsScreen extends StatelessWidget {
     final clampedSeasonIdx = details.seasons.isEmpty
         ? 0
         : controller.selectedSeasonIndex.clamp(0, details.seasons.length - 1);
-    final defaultPlayer = controller.config.defaultPlayer;
+    final isCompact = MediaQuery.sizeOf(context).width < 600;
+    final pad = isCompact ? 16.0 : 24.0;
+
+    final badgesWrap = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        if (details.imdb.isNotEmpty)
+          _BadgePill(
+            text: 'IMDb ${details.imdb}',
+            color: DelfanColors.accentAmber,
+          ),
+        if (details.year.isNotEmpty)
+          _BadgePill(
+            text: details.year,
+            color: DelfanColors.textSecondary,
+          ),
+        if (details.genre.isNotEmpty)
+          _BadgePill(
+            text: details.genre,
+            color: DelfanColors.textSecondary,
+          ),
+        if (details.country.isNotEmpty)
+          _BadgePill(
+            text: details.country,
+            color: DelfanColors.textSecondary,
+          ),
+        if (details.stateSerie.isNotEmpty)
+          _BadgePill(
+            text: details.stateSerie,
+            color: DelfanColors.success,
+          ),
+      ],
+    );
+
+    final ctaButtons = _buildActionButtons(
+      controller: controller,
+      strings: strings,
+      details: details,
+      selectedLink: selectedLink,
+    );
 
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(pad),
       children: [
         if (controller.isLoadingDetails) ...[
           const LinearProgressIndicator(minHeight: 2),
@@ -73,61 +114,44 @@ class DetailsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         Container(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.all(pad),
           decoration: BoxDecoration(
             color: DelfanColors.card,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: DelfanColors.border),
           ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _DetailsPoster(
-                url: details.thumbnailUrl,
-                title: details.title,
-              ),
-              const SizedBox(width: 24),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          child: isCompact
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      details.title,
-                      style: const TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (details.imdb.isNotEmpty)
-                          _BadgePill(
-                            text: 'IMDb ${details.imdb}',
-                            color: DelfanColors.accentAmber,
+                        _DetailsPoster(
+                          url: details.thumbnailUrl,
+                          title: details.title,
+                          width: 104,
+                          height: 154,
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                details.title,
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              badgesWrap,
+                            ],
                           ),
-                        if (details.year.isNotEmpty)
-                          _BadgePill(
-                            text: details.year,
-                            color: DelfanColors.textSecondary,
-                          ),
-                        if (details.genre.isNotEmpty)
-                          _BadgePill(
-                            text: details.genre,
-                            color: DelfanColors.textSecondary,
-                          ),
-                        if (details.country.isNotEmpty)
-                          _BadgePill(
-                            text: details.country,
-                            color: DelfanColors.textSecondary,
-                          ),
-                        if (details.stateSerie.isNotEmpty)
-                          _BadgePill(
-                            text: details.stateSerie,
-                            color: DelfanColors.success,
-                          ),
+                        ),
                       ],
                     ),
                     if (details.description.isNotEmpty) ...[
@@ -135,87 +159,64 @@ class DetailsScreen extends StatelessWidget {
                       Text(
                         details.description,
                         style: const TextStyle(
-                          fontSize: 14,
+                          fontSize: 13.5,
                           height: 1.55,
                           color: DelfanColors.textSecondary,
                         ),
                       ),
                     ],
-                    const SizedBox(height: 20),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
-                      children: [
-                        FilledButton.icon(
-                          key: const ValueKey('details_play_default_btn'),
-                          onPressed: selectedLink == null
-                              ? null
-                              : () => controller.playWithDefaultPlayer(),
-                          icon: const Icon(Icons.play_arrow_rounded),
-                          label: Text(strings.playDefaultLabel(defaultPlayer)),
-                        ),
-                        if (defaultPlayer != 'builtin')
-                          OutlinedButton.icon(
-                            key: const ValueKey('details_play_builtin_btn'),
-                            onPressed: selectedLink == null
-                                ? null
-                                : () => controller.startBuiltinPlayback(),
-                            icon: const Icon(
-                              Icons.smart_display_outlined,
-                              size: 18,
+                    const SizedBox(height: 16),
+                    for (var i = 0; i < ctaButtons.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 8),
+                      SizedBox(width: double.infinity, child: ctaButtons[i]),
+                    ],
+                  ],
+                )
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _DetailsPoster(
+                      url: details.thumbnailUrl,
+                      title: details.title,
+                      width: 156,
+                      height: 230,
+                    ),
+                    const SizedBox(width: 24),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            details.title,
+                            style: const TextStyle(
+                              fontSize: 26,
+                              fontWeight: FontWeight.w800,
                             ),
-                            label: Text(strings.playBuiltin),
                           ),
-                        OutlinedButton.icon(
-                          key: const ValueKey('details_play_vlc_btn'),
-                          onPressed: selectedLink == null
-                              ? null
-                              : () => controller.launchInExternalPlayer(
-                                  ExternalPlayerTarget.vlc,
-                                ),
-                          icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                          label: Text(strings.openInVlc),
-                        ),
-                        OutlinedButton.icon(
-                          key: const ValueKey('details_play_mpv_btn'),
-                          onPressed: selectedLink == null
-                              ? null
-                              : () => controller.launchInExternalPlayer(
-                                  ExternalPlayerTarget.mpv,
-                                ),
-                          icon: const Icon(Icons.terminal_rounded, size: 18),
-                          label: Text(strings.openInMpv),
-                        ),
-                        if (controller.config.customPlayerPath
-                            .trim()
-                            .isNotEmpty)
-                          OutlinedButton.icon(
-                            key: const ValueKey('details_play_custom_btn'),
-                            onPressed: selectedLink == null
-                                ? null
-                                : () => controller.launchInExternalPlayer(
-                                    ExternalPlayerTarget.custom,
-                                  ),
-                            icon: const Icon(
-                              Icons.smart_display_rounded,
-                              size: 18,
+                          const SizedBox(height: 10),
+                          badgesWrap,
+                          if (details.description.isNotEmpty) ...[
+                            const SizedBox(height: 14),
+                            Text(
+                              details.description,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                height: 1.55,
+                                color: DelfanColors.textSecondary,
+                              ),
                             ),
-                            label: Text(strings.openInCustom),
+                          ],
+                          const SizedBox(height: 20),
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 10,
+                            children: ctaButtons,
                           ),
-                        if (details.trailerUrl.trim().isNotEmpty)
-                          TextButton.icon(
-                            key: const ValueKey('details_trailer_btn'),
-                            onPressed: controller.startTrailerPlayback,
-                            icon: const Icon(Icons.movie_creation_outlined),
-                            label: Text(strings.watchTrailer),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ],
                 ),
-              ),
-            ],
-          ),
         ),
         const SizedBox(height: 20),
         if (!details.isMovie && details.seasons.isNotEmpty) ...[
@@ -243,33 +244,50 @@ class DetailsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 20),
         ],
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 8,
           children: [
             Text(
               strings.qualitiesEpisodesLabel,
               style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
             ),
-            const Spacer(),
             if (subtitles.isNotEmpty)
-              DropdownButton<String>(
-                key: const ValueKey('details_subtitle_dropdown'),
-                value: subtitles.any(
-                      (s) => s.link == controller.selectedSubtitleUrl,
-                    )
-                    ? controller.selectedSubtitleUrl
-                    : '',
-                items: [
-                  DropdownMenuItem(
-                    value: '',
-                    child: Text(strings.noSubtitle),
-                  ),
-                  for (final sub in subtitles)
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: isCompact ? double.infinity : 260,
+                ),
+                child: DropdownButton<String>(
+                  key: const ValueKey('details_subtitle_dropdown'),
+                  isExpanded: true,
+                  value: subtitles.any(
+                        (s) => s.link == controller.selectedSubtitleUrl,
+                      )
+                      ? controller.selectedSubtitleUrl
+                      : '',
+                  items: [
                     DropdownMenuItem(
-                      value: sub.link,
-                      child: Text(sub.title),
+                      value: '',
+                      child: Text(
+                        strings.noSubtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                ],
-                onChanged: (val) => controller.selectSubtitle(val ?? ''),
+                    for (final sub in subtitles)
+                      DropdownMenuItem(
+                        value: sub.link,
+                        child: Text(
+                          sub.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (val) => controller.selectSubtitle(val ?? ''),
+                ),
               ),
           ],
         ),
@@ -287,6 +305,7 @@ class DetailsScreen extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: 8),
                   child: _LinkRowTile(
                     link: link,
+                    isCompact: isCompact,
                     isSelected: selectedLink?.id == link.id,
                     isWatched: controller.isLinkWatched(
                       details.videoId,
@@ -366,7 +385,7 @@ class DetailsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           SizedBox(
-            height: 250,
+            height: isCompact ? 224 : 250,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: details.relatedMovies.length,
@@ -375,6 +394,7 @@ class DetailsScreen extends StatelessWidget {
                 final item = details.relatedMovies[index];
                 return MediaPosterCard(
                   item: item,
+                  width: isCompact ? 136 : 168,
                   isFavorite: controller.isFavorite(item.videoId),
                   onTap: () => controller.openDetails(item.videoId),
                   onToggleFavorite: () => controller.toggleFavoriteFor(item),
@@ -386,19 +406,100 @@ class DetailsScreen extends StatelessWidget {
       ],
     );
   }
+
+  List<Widget> _buildActionButtons({
+    required AppStateController controller,
+    required AppStrings strings,
+    required VideoDetails details,
+    required MediaLink? selectedLink,
+  }) {
+    final defaultPlayer = controller.config.defaultPlayer;
+    final supportsExternal = controller.supportsExternalPlayers;
+
+    return <Widget>[
+      FilledButton.icon(
+        key: const ValueKey('details_play_default_btn'),
+        onPressed: selectedLink == null
+            ? null
+            : () => controller.playWithDefaultPlayer(),
+        icon: const Icon(Icons.play_arrow_rounded),
+        label: Text(
+          supportsExternal
+              ? strings.playDefaultLabel(defaultPlayer)
+              : strings.playBuiltin,
+        ),
+      ),
+      if (supportsExternal && defaultPlayer != 'builtin')
+        OutlinedButton.icon(
+          key: const ValueKey('details_play_builtin_btn'),
+          onPressed: selectedLink == null
+              ? null
+              : () => controller.startBuiltinPlayback(),
+          icon: const Icon(Icons.smart_display_outlined, size: 18),
+          label: Text(strings.playBuiltin),
+        ),
+      if (supportsExternal) ...[
+        OutlinedButton.icon(
+          key: const ValueKey('details_play_vlc_btn'),
+          onPressed: selectedLink == null
+              ? null
+              : () => controller.launchInExternalPlayer(
+                  ExternalPlayerTarget.vlc,
+                ),
+          icon: const Icon(Icons.open_in_new_rounded, size: 18),
+          label: Text(strings.openInVlc),
+        ),
+        OutlinedButton.icon(
+          key: const ValueKey('details_play_mpv_btn'),
+          onPressed: selectedLink == null
+              ? null
+              : () => controller.launchInExternalPlayer(
+                  ExternalPlayerTarget.mpv,
+                ),
+          icon: const Icon(Icons.terminal_rounded, size: 18),
+          label: Text(strings.openInMpv),
+        ),
+        if (controller.config.customPlayerPath.trim().isNotEmpty)
+          OutlinedButton.icon(
+            key: const ValueKey('details_play_custom_btn'),
+            onPressed: selectedLink == null
+                ? null
+                : () => controller.launchInExternalPlayer(
+                    ExternalPlayerTarget.custom,
+                  ),
+            icon: const Icon(Icons.smart_display_rounded, size: 18),
+            label: Text(strings.openInCustom),
+          ),
+      ],
+      if (details.trailerUrl.trim().isNotEmpty)
+        TextButton.icon(
+          key: const ValueKey('details_trailer_btn'),
+          onPressed: controller.startTrailerPlayback,
+          icon: const Icon(Icons.movie_creation_outlined),
+          label: Text(strings.watchTrailer),
+        ),
+    ];
+  }
 }
 
 class _DetailsPoster extends StatelessWidget {
-  const _DetailsPoster({required this.url, required this.title});
+  const _DetailsPoster({
+    required this.url,
+    required this.title,
+    required this.width,
+    required this.height,
+  });
 
   final String url;
   final String title;
+  final double width;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
     Widget fallback() => Container(
-      width: 156,
-      height: 230,
+      width: width,
+      height: height,
       decoration: BoxDecoration(
         color: DelfanColors.surface,
         borderRadius: BorderRadius.circular(12),
@@ -437,8 +538,8 @@ class _DetailsPoster extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       child: Image.network(
         url,
-        width: 156,
-        height: 230,
+        width: width,
+        height: height,
         fit: BoxFit.cover,
         errorBuilder: (_, _, _) => fallback(),
       ),
@@ -500,6 +601,7 @@ class _BadgePill extends StatelessWidget {
 class _LinkRowTile extends StatelessWidget {
   const _LinkRowTile({
     required this.link,
+    required this.isCompact,
     required this.isSelected,
     required this.isWatched,
     required this.onSelect,
@@ -507,6 +609,7 @@ class _LinkRowTile extends StatelessWidget {
   });
 
   final MediaLink link;
+  final bool isCompact;
   final bool isSelected;
   final bool isWatched;
   final VoidCallback onSelect;
@@ -517,6 +620,65 @@ class _LinkRowTile extends StatelessWidget {
     final strings = context.read<AppStateController>().strings;
     final isDisabled = link.isOnlineDisabled;
     final isVip = link.isOnlineVip;
+
+    final statusBadges = <Widget>[
+      if (isWatched)
+        _BadgePill(
+          text: strings.watchedTag,
+          color: DelfanColors.success,
+        ),
+      if (isVip)
+        _BadgePill(
+          text: strings.vipBadge,
+          color: DelfanColors.accentAmber,
+        ),
+      if (isDisabled)
+        _BadgePill(
+          text: strings.disabledTag,
+          color: DelfanColors.danger,
+        ),
+    ];
+
+    final playButton = IconButton(
+      onPressed: isDisabled ? null : onPlay,
+      icon: const Icon(Icons.play_circle_fill_rounded),
+      color: DelfanColors.accentAmber,
+    );
+
+    Widget? subtitleWidget;
+    if (isCompact) {
+      if (link.videoSize.isNotEmpty || statusBadges.isNotEmpty) {
+        subtitleWidget = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (link.videoSize.isNotEmpty)
+              Text(
+                link.videoSize,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: DelfanColors.textSecondary,
+                ),
+              ),
+            if (statusBadges.isNotEmpty) ...[
+              if (link.videoSize.isNotEmpty) const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: statusBadges,
+              ),
+            ],
+          ],
+        );
+      }
+    } else if (link.videoSize.isNotEmpty) {
+      subtitleWidget = Text(
+        link.videoSize,
+        style: const TextStyle(
+          fontSize: 12,
+          color: DelfanColors.textSecondary,
+        ),
+      );
+    }
 
     return Container(
       decoration: BoxDecoration(
@@ -532,6 +694,8 @@ class _LinkRowTile extends StatelessWidget {
         onTap: onSelect,
         title: Text(
           link.name.isNotEmpty ? link.name : link.id,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontWeight: FontWeight.w600,
             color: isDisabled
@@ -539,41 +703,17 @@ class _LinkRowTile extends StatelessWidget {
                 : DelfanColors.textPrimary,
           ),
         ),
-        subtitle: link.videoSize.isNotEmpty
-            ? Text(
-                link.videoSize,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: DelfanColors.textSecondary,
-                ),
-              )
-            : null,
-        trailing: Wrap(
-          spacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            if (isWatched)
-              _BadgePill(
-                text: strings.watchedTag,
-                color: DelfanColors.success,
+        subtitle: subtitleWidget,
+        trailing: isCompact
+            ? playButton
+            : Wrap(
+                spacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  ...statusBadges,
+                  playButton,
+                ],
               ),
-            if (isVip)
-              _BadgePill(
-                text: strings.vipBadge,
-                color: DelfanColors.accentAmber,
-              ),
-            if (isDisabled)
-              _BadgePill(
-                text: strings.disabledTag,
-                color: DelfanColors.danger,
-              ),
-            IconButton(
-              onPressed: isDisabled ? null : onPlay,
-              icon: const Icon(Icons.play_circle_fill_rounded),
-              color: DelfanColors.accentAmber,
-            ),
-          ],
-        ),
       ),
     );
   }

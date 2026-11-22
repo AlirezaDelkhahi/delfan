@@ -23,27 +23,30 @@ class HomeScreen extends StatelessWidget {
 
     if (vitrin == null) {
       return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.cloud_off_rounded,
-              size: 48,
-              color: DelfanColors.textMuted,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              controller.errorMessage ?? strings.noResults,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: DelfanColors.textSecondary),
-            ),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: controller.initialize,
-              icon: const Icon(Icons.refresh_rounded),
-              label: Text(strings.retry),
-            ),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.cloud_off_rounded,
+                size: 48,
+                color: DelfanColors.textMuted,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                controller.errorMessage ?? strings.noResults,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: DelfanColors.textSecondary),
+              ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: controller.initialize,
+                icon: const Icon(Icons.refresh_rounded),
+                label: Text(strings.retry),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -54,17 +57,20 @@ class HomeScreen extends StatelessWidget {
       ...vitrin.updatedSerie,
     ];
     final heroItem = heroCandidates.isNotEmpty ? heroCandidates.first : null;
+    final isCompact = MediaQuery.sizeOf(context).width < 600;
+    final sectionGap = isCompact ? 18.0 : 24.0;
 
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(isCompact ? 16 : 24),
       children: [
         if (heroItem != null) ...[
           _HeroBanner(
             item: heroItem,
             homeMsg: vitrin.homeMsg,
+            isCompact: isCompact,
             onViewDetails: () => controller.openDetails(heroItem.videoId),
           ),
-          const SizedBox(height: 24),
+          SizedBox(height: sectionGap),
         ],
         if (vitrin.genres.isNotEmpty) ...[
           SizedBox(
@@ -89,62 +95,69 @@ class HomeScreen extends StatelessWidget {
               },
             ),
           ),
-          const SizedBox(height: 24),
+          SizedBox(height: sectionGap),
         ],
         if (controller.continueWatching.isNotEmpty) ...[
           _ContinueWatchingShelf(
             title: strings.continueWatching,
             entries: controller.continueWatching,
+            isCompact: isCompact,
             onResume: (entry) => controller.openDetails(
               entry.mediaId,
               preferredLinkId: entry.linkId,
             ),
             onRemove: controller.removeContinueWatching,
           ),
-          const SizedBox(height: 24),
+          SizedBox(height: sectionGap),
         ],
         if (vitrin.vige.isNotEmpty) ...[
           _MediaCarouselSection(
             title: strings.featuredSection,
             items: vitrin.vige,
+            isCompact: isCompact,
           ),
-          const SizedBox(height: 24),
+          SizedBox(height: sectionGap),
         ],
         if (vitrin.updatedSerie.isNotEmpty) ...[
           _MediaCarouselSection(
             title: strings.updatedSeriesSection,
             items: vitrin.updatedSerie,
+            isCompact: isCompact,
           ),
-          const SizedBox(height: 24),
+          SizedBox(height: sectionGap),
         ],
         if (vitrin.newMovies.isNotEmpty) ...[
           _MediaCarouselSection(
             title: strings.newMoviesSection,
             items: vitrin.newMovies,
+            isCompact: isCompact,
           ),
-          const SizedBox(height: 24),
+          SizedBox(height: sectionGap),
         ],
         if (vitrin.newSeries.isNotEmpty) ...[
           _MediaCarouselSection(
             title: strings.newSeriesSection,
             items: vitrin.newSeries,
+            isCompact: isCompact,
           ),
-          const SizedBox(height: 24),
+          SizedBox(height: sectionGap),
         ],
         if (vitrin.nostalgy.isNotEmpty) ...[
           _MediaCarouselSection(
             title: strings.nostalgySection,
             items: vitrin.nostalgy,
+            isCompact: isCompact,
           ),
-          const SizedBox(height: 24),
+          SizedBox(height: sectionGap),
         ],
         if (vitrin.collections.isNotEmpty) ...[
           _CollectionsSection(
             title: strings.collectionsSection,
             collections: vitrin.collections,
+            isCompact: isCompact,
             onTapCollection: controller.openCollection,
           ),
-          const SizedBox(height: 24),
+          SizedBox(height: sectionGap),
         ],
       ],
     );
@@ -155,18 +168,23 @@ class _HeroBanner extends StatelessWidget {
   const _HeroBanner({
     required this.item,
     required this.homeMsg,
+    required this.isCompact,
     required this.onViewDetails,
   });
 
   final MediaItem item;
   final String homeMsg;
+  final bool isCompact;
   final VoidCallback onViewDetails;
 
   @override
   Widget build(BuildContext context) {
     final strings = context.read<AppStateController>().strings;
+    final posterWidth = isCompact ? 92.0 : 124.0;
+    final posterHeight = isCompact ? 136.0 : 180.0;
+
     return Container(
-      height: 230,
+      constraints: BoxConstraints(minHeight: isCompact ? 168 : 230),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: DelfanColors.border),
@@ -179,7 +197,7 @@ class _HeroBanner extends StatelessWidget {
           ],
         ),
       ),
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(isCompact ? 16 : 24),
       child: Row(
         children: [
           Expanded(
@@ -205,13 +223,13 @@ class _HeroBanner extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 Text(
                   item.title,
-                  maxLines: 1,
+                  maxLines: isCompact ? 2 : 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 26,
+                  style: TextStyle(
+                    fontSize: isCompact ? 20 : 26,
                     fontWeight: FontWeight.w800,
                     color: DelfanColors.textPrimary,
                   ),
@@ -223,14 +241,14 @@ class _HeroBanner extends StatelessWidget {
                     if (item.imdb.isNotEmpty) 'IMDb ${item.imdb}',
                     if (homeMsg.isNotEmpty) homeMsg,
                   ].join('  •  '),
-                  maxLines: 1,
+                  maxLines: isCompact ? 2 : 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 13,
                     color: DelfanColors.textSecondary,
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
                 FilledButton.icon(
                   onPressed: onViewDetails,
                   icon: const Icon(Icons.info_outline_rounded),
@@ -240,17 +258,17 @@ class _HeroBanner extends StatelessWidget {
             ),
           ),
           if (item.thumbnailUrl.trim().isNotEmpty) ...[
-            const SizedBox(width: 20),
+            SizedBox(width: isCompact ? 12 : 20),
             ClipRRect(
               borderRadius: BorderRadius.circular(10),
               child: Image.network(
                 item.thumbnailUrl,
-                width: 124,
-                height: 180,
+                width: posterWidth,
+                height: posterHeight,
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) => Container(
-                  width: 124,
-                  height: 180,
+                  width: posterWidth,
+                  height: posterHeight,
                   color: DelfanColors.card,
                   alignment: Alignment.center,
                   child: const Icon(
@@ -272,12 +290,14 @@ class _ContinueWatchingShelf extends StatelessWidget {
   const _ContinueWatchingShelf({
     required this.title,
     required this.entries,
+    required this.isCompact,
     required this.onResume,
     required this.onRemove,
   });
 
   final String title;
   final List<WatchProgressEntry> entries;
+  final bool isCompact;
   final void Function(WatchProgressEntry) onResume;
   final void Function(String mediaId) onRemove;
 
@@ -305,7 +325,7 @@ class _ContinueWatchingShelf extends StatelessWidget {
               final entry = entries[index];
               final pct = (entry.progressFraction * 100).round();
               return Container(
-                width: 260,
+                width: isCompact ? 236 : 260,
                 decoration: BoxDecoration(
                   color: DelfanColors.card,
                   borderRadius: BorderRadius.circular(12),
@@ -396,10 +416,12 @@ class _MediaCarouselSection extends StatelessWidget {
   const _MediaCarouselSection({
     required this.title,
     required this.items,
+    required this.isCompact,
   });
 
   final String title;
   final List<MediaItem> items;
+  final bool isCompact;
 
   @override
   Widget build(BuildContext context) {
@@ -417,7 +439,7 @@ class _MediaCarouselSection extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         SizedBox(
-          height: 256,
+          height: isCompact ? 224 : 256,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: items.length,
@@ -426,6 +448,7 @@ class _MediaCarouselSection extends StatelessWidget {
               final item = items[index];
               return MediaPosterCard(
                 item: item,
+                width: isCompact ? 136 : 168,
                 isFavorite: controller.isFavorite(item.videoId),
                 onTap: () => controller.openDetails(item.videoId),
                 onToggleFavorite: () => controller.toggleFavoriteFor(item),
@@ -442,11 +465,13 @@ class _CollectionsSection extends StatelessWidget {
   const _CollectionsSection({
     required this.title,
     required this.collections,
+    required this.isCompact,
     required this.onTapCollection,
   });
 
   final String title;
   final List<CollectionItem> collections;
+  final bool isCompact;
   final void Function(CollectionItem) onTapCollection;
 
   @override
@@ -464,7 +489,7 @@ class _CollectionsSection extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         SizedBox(
-          height: 164,
+          height: isCompact ? 140 : 164,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: collections.length,
@@ -472,7 +497,7 @@ class _CollectionsSection extends StatelessWidget {
             itemBuilder: (context, index) {
               final c = collections[index];
               return SizedBox(
-                width: 240,
+                width: isCompact ? 200 : 240,
                 child: Material(
                   color: DelfanColors.card,
                   borderRadius: BorderRadius.circular(12),

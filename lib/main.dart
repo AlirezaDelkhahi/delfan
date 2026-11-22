@@ -10,13 +10,15 @@ import 'core/api/delfan_exceptions.dart';
 import 'core/player/external_player_launcher.dart';
 import 'core/storage/config_store.dart';
 import 'core/storage/history_store.dart';
+import 'core/storage/storage_paths.dart';
 import 'features/shell/app_state_controller.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
 
-  final configStore = FileConfigStore();
+  final paths = await resolveStoragePaths();
+  final configStore = FileConfigStore(filePath: paths.configPath);
   String? startupWarning;
   try {
     configStore.load();
@@ -36,7 +38,7 @@ void main() {
         'Corrupt configuration file was backed up and reset to defaults.';
   }
 
-  final historyStore = FileHistoryStore();
+  final historyStore = FileHistoryStore(filePath: paths.historyPath);
   final apiClient = DelfanClient(configStore: configStore);
   final externalPlayer = ExternalPlayerLauncher();
 

@@ -11,6 +11,7 @@ ICON_SRC="${SCRIPT_DIR}/delfan-linux.svg"
 
 REQUESTED_BUNDLE_DIR=""
 OVERRIDE_VERSION=""
+HOMEPAGE="https://github.com/AlirezaDelkhahi/delfan-linux"
 OUTPUT_DIR="${REPO_ROOT}/dist"
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -28,6 +29,14 @@ while [[ $# -gt 0 ]]; do
         exit 2
       fi
       OVERRIDE_VERSION="$2"
+      shift 2
+      ;;
+    --homepage)
+      if [[ $# -lt 2 ]]; then
+        echo "Error: --homepage requires a URL argument." >&2
+        exit 2
+      fi
+      HOMEPAGE="$2"
       shift 2
       ;;
     --output-dir)
@@ -102,7 +111,7 @@ Installed-Size: ${INSTALLED_SIZE}
 Depends: libgtk-3-0t64 | libgtk-3-0, libgl1, libegl1, libepoxy0, libx11-6, libxext6, libxfixes3, libxrandr2, libxcb1, libxcb-shape0, libxcb-shm0, libxcb-xfixes0, libwayland-client0, libwayland-egl1, libxkbcommon0, libasound2t64 | libasound2, libpulse0, libdrm2, libgbm1, libvulkan1, libva2, libva-drm2, libva-x11-2, libva-wayland2, libvdpau1, libstdc++6
 Recommends: vlc | mpv
 Maintainer: Alireza Delkhahi <noreply@github.com>
-Homepage: https://github.com/AlirezaDelkhahi/delfan-linux
+Homepage: ${HOMEPAGE}
 Description: Delfan Linux streaming desktop client
  Native Linux desktop client for Delfan powered by Flutter and libmpv,
  with embedded and external player support and subtitle switching.

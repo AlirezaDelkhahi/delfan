@@ -13,40 +13,88 @@ class FavoritesScreen extends StatelessWidget {
     final controller = context.watch<AppStateController>();
     final strings = controller.strings;
     final items = controller.filteredFavorites;
+    final isCompact = MediaQuery.sizeOf(context).width < 600;
+    final hPad = isCompact ? 16.0 : 24.0;
+    final gridSpacing = isCompact ? 12.0 : 16.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
-          child: Row(
-            children: [
-              Text(
-                strings.navFavorites,
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
+          padding: EdgeInsets.fromLTRB(hPad, isCompact ? 14 : 20, hPad, 12),
+          child: isCompact
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            strings.navFavorites,
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () =>
+                              controller.loadFavorites(reset: true),
+                          icon: const Icon(Icons.refresh_rounded),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ChoiceChip(
+                          label: Text(strings.navMovies),
+                          selected: controller.favoritesMoviesTab,
+                          onSelected: (_) =>
+                              controller.setFavoritesMoviesTab(true),
+                        ),
+                        ChoiceChip(
+                          label: Text(strings.navSeries),
+                          selected: !controller.favoritesMoviesTab,
+                          onSelected: (_) =>
+                              controller.setFavoritesMoviesTab(false),
+                        ),
+                      ],
+                    ),
+                  ],
+                )
+              : Row(
+                  children: [
+                    Text(
+                      strings.navFavorites,
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(width: 20),
+                    ChoiceChip(
+                      label: Text(strings.navMovies),
+                      selected: controller.favoritesMoviesTab,
+                      onSelected: (_) =>
+                          controller.setFavoritesMoviesTab(true),
+                    ),
+                    const SizedBox(width: 8),
+                    ChoiceChip(
+                      label: Text(strings.navSeries),
+                      selected: !controller.favoritesMoviesTab,
+                      onSelected: (_) =>
+                          controller.setFavoritesMoviesTab(false),
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      onPressed: () => controller.loadFavorites(reset: true),
+                      icon: const Icon(Icons.refresh_rounded),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 20),
-              ChoiceChip(
-                label: Text(strings.navMovies),
-                selected: controller.favoritesMoviesTab,
-                onSelected: (_) => controller.setFavoritesMoviesTab(true),
-              ),
-              const SizedBox(width: 8),
-              ChoiceChip(
-                label: Text(strings.navSeries),
-                selected: !controller.favoritesMoviesTab,
-                onSelected: (_) => controller.setFavoritesMoviesTab(false),
-              ),
-              const Spacer(),
-              IconButton(
-                onPressed: () => controller.loadFavorites(reset: true),
-                icon: const Icon(Icons.refresh_rounded),
-              ),
-            ],
-          ),
         ),
         Expanded(
           child: controller.isLoadingFavorites && items.isEmpty
@@ -67,16 +115,16 @@ class FavoritesScreen extends StatelessWidget {
                       )
                     else
                       SliverPadding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 24,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: hPad,
                           vertical: 8,
                         ),
                         sliver: SliverGrid(
                           gridDelegate:
-                              const SliverGridDelegateWithMaxCrossAxisExtent(
-                                maxCrossAxisExtent: 195,
-                                mainAxisSpacing: 16,
-                                crossAxisSpacing: 16,
+                              SliverGridDelegateWithMaxCrossAxisExtent(
+                                maxCrossAxisExtent: isCompact ? 160 : 195,
+                                mainAxisSpacing: gridSpacing,
+                                crossAxisSpacing: gridSpacing,
                                 childAspectRatio: 0.66,
                               ),
                           delegate: SliverChildBuilderDelegate(

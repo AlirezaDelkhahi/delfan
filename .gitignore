@@ -29,3 +29,11 @@ release-assets/
 packaging/src/
 packaging/pkg/
 packaging/*.tar.*
+
+# Android Signing & Build Artifacts
+android/key.properties
+*.jks
+*.keystore
+android/app/debug/
+android/app/profile/
+android/app/release/

@@ -1,6 +1,6 @@
-# Delfan Linux
+# Delfan
 
-Standalone native Linux desktop streaming client for Delfan, built with **Flutter Linux (`3.38.5`)** and **`media_kit` (`libmpv`)**, with optional **External Player (`VLC`, `mpv`, custom binary)** launching and **Docker / Ubuntu 22.04 LTS AppImage** cross-distro packaging.
+Standalone multi-platform streaming client for Delfan (**Linux Desktop + Android Phone**), built with **Flutter (`3.38.5`)** and **`media_kit` (`libmpv`)**, with optional Linux **External Player (`VLC`, `mpv`, custom binary)** launching and **Docker / Ubuntu 22.04 LTS AppImage** cross-distro packaging alongside **Android `.apk`** releases.
 
 ## Features
 
@@ -9,15 +9,32 @@ Standalone native Linux desktop streaming client for Delfan, built with **Flutte
   - **Movies & Series Catalogs:** Origin filters (`All`, `Foreign`, `Iranian`), audio/subtitle filters (`All`, `Dubbed`, `Subtitled`, `Original`), and infinite-scroll / paginated poster grids.
   - **Search & Advanced Filters:** Search by title/actor with media type, audio/subtitle track, genre, country, year range, minimum IMDb score, sort order, series status, and exact-title filters.
   - **Favorites:** Segmented Movie / Series tabs with paginated loading, optimistic favorite toggling, and full rollback on network failure.
-  - **Details & Episode Picker:** Poster display, IMDb/year/genre/country metadata, Cast & Crew strip, default-player CTA (`Built-in`, `VLC`, `mpv`, or custom executable), season tabs (bounds-clamped), quality/episode rows with `[VIP]`, `[Disabled]`, and `[Watched]` badges, merged subtitle selector, trailer playback, and related titles.
+  - **Details & Episode Picker:** Poster display, IMDb/year/genre/country metadata, Cast & Crew strip, default-player CTA (`Built-in`, and on Linux `VLC`, `mpv`, or custom executable), season tabs (bounds-clamped), quality/episode rows with `[VIP]`, `[Disabled]`, and `[Watched]` badges, merged subtitle selector, trailer playback, and related titles.
 - **Built-in & External Playback:**
-  - **Embedded `media_kit` (`libmpv`) Player:** Single-window hardware-accelerated playback, automatic embedded MKV soft-subtitle + external `.srt`/`.vtt`/`.ass` subtitle switching (`C` shortcut & subtitle menu) with RTL-aware `Vazirmatn` rendering, audio track selector, playback speed (`0.75x`–`2.0x`), keyboard shortcuts (`Space`, `←`/`→`, `↑`/`↓`, `M`, `F`, `C`, `Esc`), native GTK fullscreen, and automatic 10-second + pause/exit resume position saving (with trailer isolation so trailers never overwrite episode progress).
-  - **External Player Launcher:** Launch streams directly in **VLC** (`vcp` / `BtnPlayVlc` mode with automatic private temp `.srt` download via `--sub-file`), **external `mpv`**, or a **custom executable** using `Process.start(..., runInShell: false)` and `--` argument separation.
+  - **Embedded `media_kit` (`libmpv`) Player:** Hardware-accelerated playback on Linux desktop and Android phones, automatic embedded MKV soft-subtitle + external `.srt`/`.vtt`/`.ass` subtitle switching (`C` shortcut on desktop & subtitle menu) with RTL-aware `Vazirmatn` rendering, audio track selector, playback speed (`0.75x`–`2.0x`), desktop keyboard shortcuts (`Space`, `←`/`→`, `↑`/`↓`, `M`, `F`, `C`, `Esc`), mobile touch gestures and auto-landscape playback, native GTK fullscreen on Linux, and automatic 10-second + pause/exit resume position saving (with trailer isolation so trailers never overwrite episode progress).
+  - **External Player Launcher (Linux Desktop):** Launch streams directly in **VLC** (`vcp` / `BtnPlayVlc` mode with automatic private temp `.srt` download via `--sub-file`), **external `mpv`**, or a **custom executable** using `Process.start(..., runInShell: false)` and `--` argument separation.
 - **Bilingual RTL / LTR Interface:** Instant live switch between **Persian (`فارسی`, RTL, `Vazirmatn`)** and **English (`LTR`, `Inter`)**, plus server-side catalog title language switching (`Fa` / `EN`).
 - **Session & Config Compatibility:**
-  - Atomic `0600` config persistence in `~/.config/delfan-linux/config.json` (`0700` directory) compatible with existing `android_id`, `user_name`, `token`, and `base_url` sessions.
+  - Atomic `0600` config persistence (`~/.config/delfan-linux/config.json` inside a `0700` directory on Linux, and app-private storage on Android) compatible with existing `android_id`, `user_name`, `token`, and `base_url` sessions.
   - Automatic mirror fallback (`base_url` -> default mirror -> GitHub fallback list), `forse` (`TT`/`TF`) handling, serialized rotating-token queue (`q1`, `q2`, `an`, `s_n`), and VPN/proxy block banner (`allow != "T"`) with one-click retry.
-  - Watch progress and watched episode IDs persisted in `~/.config/delfan-linux/history.json`.
+  - Watch progress and watched episode IDs persisted in `~/.config/delfan-linux/history.json` on Linux (and app-private storage on Android).
+
+---
+
+## Installing on Android Phones
+
+Pre-built Android `.apk` packages are published on [GitHub Releases](https://github.com/AlirezaDelkhahi/delfan-linux/releases). Download the APK matching your phone's CPU architecture:
+
+- **`delfan-<version>-android-arm64-v8a.apk`** — Recommended for most modern Android phones (64-bit ARM).
+- **`delfan-<version>-android-armeabi-v7a.apk`** — For older 32-bit ARM phones.
+- **`delfan-<version>-android-universal.apk`** — Universal APK containing all ABIs if you are unsure which architecture your phone uses.
+
+After downloading, open the `.apk` file on your phone and allow **Install unknown apps** for your browser or file manager if prompted.
+
+### Mobile Playback Notes
+
+- **Touch Gestures:** Tap the video surface to toggle on-screen controls (`OSD`), use touch-friendly play/pause and seek controls, and adjust subtitles, audio tracks, or playback speed directly from the player overlay.
+- **Auto-Landscape Playback:** Entering the video player switches smoothly to landscape orientation for full-screen viewing and restores your previous orientation when leaving playback.
 
 ---
 
@@ -68,6 +85,7 @@ chmod +x Delfan-Linux-x86_64.AppImage
     ```bash
     sudo apt install clang cmake ninja-build pkg-config libgtk-3-dev libmpv-dev mpv vlc
     ```
+- **Android Builds (Optional):** Android SDK + JDK 17 configured in your local Flutter environment (`flutter doctor`).
 
 ---
 
@@ -87,6 +105,9 @@ fvm flutter run -d linux
 # Build native Linux release bundle
 fvm flutter build linux --release
 ./build/linux/x64/release/bundle/delfan_linux
+
+# Build Android release APKs (when Android SDK is configured)
+fvm flutter build apk --release --split-per-abi
 ```
 
 To test offline or while a VPN is active, run against the local mock Delfan API server:
@@ -123,12 +144,27 @@ docker compose --profile gui up app
 
 ### Automated GitHub Releases
 
-[`.github/workflows/release.yml`](.github/workflows/release.yml) builds, tests, and attaches `Delfan-Linux-x86_64.AppImage`, `delfan-linux_<version>_amd64.deb`, `delfan-linux-<version>-linux-x64.tar.gz`, `SHA256SUMS.txt`, and a checksum-pinned `PKGBUILD` automatically on every `v*` tag push:
+[`.github/workflows/release.yml`](.github/workflows/release.yml) runs parallel Linux (`ubuntu-22.04`) and Android (`ubuntu-24.04`) build jobs and publishes a unified release on every `v*` tag push (or `workflow_dispatch`):
+
+- **Linux Assets:** `Delfan-Linux-x86_64.AppImage`, `delfan-linux_<version>_amd64.deb`, `delfan-linux-<version>-linux-x64.tar.gz`, and checksum-pinned `PKGBUILD`
+- **Android Assets:** `delfan-<version>-android-arm64-v8a.apk`, `delfan-<version>-android-armeabi-v7a.apk`, and `delfan-<version>-android-universal.apk`
+- **Checksums:** Unified `SHA256SUMS.txt` covering all Linux and Android binary release assets
 
 ```bash
 git tag v1.0.0
 git push origin v1.0.0
 ```
+
+#### Optional Android Release Signing Secrets
+
+To sign CI-built APKs with your release keystore, configure all four GitHub repository secrets:
+
+- `ANDROID_KEYSTORE_BASE64` — Base64-encoded `.jks` / `.keystore` file
+- `ANDROID_KEYSTORE_PASSWORD` — Keystore password
+- `ANDROID_KEY_ALIAS` — Signing key alias
+- `ANDROID_KEY_PASSWORD` — Key password
+
+When any of these secrets are unset, the workflow falls back to debug signing so CI APK builds still succeed for testing.
 
 ---
 
@@ -137,6 +173,7 @@ git push origin v1.0.0
 ```text
 .
 ├── pubspec.yaml                                    # Flutter dependencies & bundled Vazirmatn/Inter fonts
+├── android/                                        # Android Gradle config, manifest, and launcher resources
 ├── linux/                                          # GTK3 Linux runner, CMake, LC_NUMERIC=C & fullscreen channel
 ├── lib/
 │   ├── main.dart                                   # MediaKit initialization & dependency injection
@@ -166,7 +203,7 @@ git push origin v1.0.0
 │   ├── Dockerfile.mock-api                         # Python 3.12-slim mock server container
 │   └── mock_api/server.py                          # Stateful mock Delfan API server (all 11 actions)
 ├── .github/workflows/
-│   └── release.yml                                 # Ubuntu 22.04 CI release workflow (AppImage, .deb, .tar.gz, PKGBUILD)
+│   └── release.yml                                 # Multi-platform CI release workflow (Linux & Android)
 ├── packaging/
 │   ├── lib-bundle.sh                               # Shared runtime library bundler & wrapper generator
 │   ├── build-appimage.sh                           # Portable x86_64 AppImage packager

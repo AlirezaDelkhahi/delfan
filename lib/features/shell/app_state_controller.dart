@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 
@@ -64,10 +65,13 @@ class AppStateController extends ChangeNotifier {
     required HistoryStoreInterface historyStore,
     required ExternalPlayerInterface externalPlayer,
     String? initialWarning,
+    bool? supportsExternalPlayers,
   }) : _api = api,
        _configStore = configStore,
        _historyStore = historyStore,
-       _externalPlayer = externalPlayer {
+       _externalPlayer = externalPlayer,
+       _supportsExternalPlayers =
+           supportsExternalPlayers ?? (!Platform.isAndroid && !Platform.isIOS) {
     _config = _configStore.load();
     _continueWatching = _historyStore.loadContinueWatching();
     if (initialWarning != null && initialWarning.isNotEmpty) {
@@ -79,6 +83,7 @@ class AppStateController extends ChangeNotifier {
   final ConfigStoreInterface _configStore;
   final HistoryStoreInterface _historyStore;
   final ExternalPlayerInterface _externalPlayer;
+  final bool _supportsExternalPlayers;
 
   late DelfanConfig _config;
   AppSection _currentSection = AppSection.home;
@@ -151,6 +156,7 @@ class AppStateController extends ChangeNotifier {
   ActivePlaybackSession? _activePlayback;
 
   DelfanConfig get config => _config;
+  bool get supportsExternalPlayers => _supportsExternalPlayers;
   AppStrings get strings => AppStrings(_config.uiLocale);
   bool get isPersian => strings.isFa;
   AppSection get currentSection => _currentSection;
@@ -834,6 +840,10 @@ class AppStateController extends ChangeNotifier {
   }
 
   Future<void> playWithDefaultPlayer({MediaLink? linkOverride}) async {
+    if (!_supportsExternalPlayers) {
+      startBuiltinPlayback(linkOverride: linkOverride);
+      return;
+    }
     switch (_config.defaultPlayer) {
       case 'vlc':
         await launchInExternalPlayer(
@@ -1029,6 +1039,10 @@ class AppStateController extends ChangeNotifier {
     ExternalPlayerTarget target, {
     MediaLink? linkOverride,
   }) async {
+    if (!_supportsExternalPlayers) {
+      startBuiltinPlayback(linkOverride: linkOverride);
+      return;
+    }
     final d = _activeDetails;
     if (d == null) return;
     final link = linkOverride ?? currentSelectedLink;
