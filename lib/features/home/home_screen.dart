@@ -1,0 +1,546 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/api/models/media_item.dart';
+import '../../core/api/models/search_query.dart';
+import '../../core/storage/history_store_interface.dart';
+import '../../core/theme/delfan_theme.dart';
+import '../shell/app_state_controller.dart';
+import '../shell/widgets/media_poster_card.dart';
+
+class HomeScreen extends StatelessWidget {
+  const HomeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = context.watch<AppStateController>();
+    final strings = controller.strings;
+    final vitrin = controller.vitrin;
+
+    if (controller.isBootstrapping && vitrin == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (vitrin == null) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.cloud_off_rounded,
+              size: 48,
+              color: DelfanColors.textMuted,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              controller.errorMessage ?? strings.noResults,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: DelfanColors.textSecondary),
+            ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: controller.initialize,
+              icon: const Icon(Icons.refresh_rounded),
+              label: Text(strings.retry),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final heroCandidates = <MediaItem>[
+      ...vitrin.vige,
+      ...vitrin.newMovies,
+      ...vitrin.updatedSerie,
+    ];
+    final heroItem = heroCandidates.isNotEmpty ? heroCandidates.first : null;
+
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        if (heroItem != null) ...[
+          _HeroBanner(
+            item: heroItem,
+            homeMsg: vitrin.homeMsg,
+            onViewDetails: () => controller.openDetails(heroItem.videoId),
+          ),
+          const SizedBox(height: 24),
+        ],
+        if (vitrin.genres.isNotEmpty) ...[
+          SizedBox(
+            height: 38,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: vitrin.genres.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final g = vitrin.genres[index];
+                final filterId =
+                    g.id.trim().isNotEmpty ? g.id.trim() : g.name.trim();
+                return ActionChip(
+                  key: ValueKey('home_genre_chip_$filterId'),
+                  label: Text(g.name),
+                  onPressed: () {
+                    controller.updateSearchQuery(SearchQuery(genre: filterId));
+                    controller.selectSection(AppSection.search);
+                    controller.runSearch(reset: true);
+                  },
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 24),
+        ],
+        if (controller.continueWatching.isNotEmpty) ...[
+          _ContinueWatchingShelf(
+            title: strings.continueWatching,
+            entries: controller.continueWatching,
+            onResume: (entry) => controller.openDetails(
+              entry.mediaId,
+              preferredLinkId: entry.linkId,
+            ),
+            onRemove: controller.removeContinueWatching,
+          ),
+          const SizedBox(height: 24),
+        ],
+        if (vitrin.vige.isNotEmpty) ...[
+          _MediaCarouselSection(
+            title: strings.featuredSection,
+            items: vitrin.vige,
+          ),
+          const SizedBox(height: 24),
+        ],
+        if (vitrin.updatedSerie.isNotEmpty) ...[
+          _MediaCarouselSection(
+            title: strings.updatedSeriesSection,
+            items: vitrin.updatedSerie,
+          ),
+          const SizedBox(height: 24),
+        ],
+        if (vitrin.newMovies.isNotEmpty) ...[
+          _MediaCarouselSection(
+            title: strings.newMoviesSection,
+            items: vitrin.newMovies,
+          ),
+          const SizedBox(height: 24),
+        ],
+        if (vitrin.newSeries.isNotEmpty) ...[
+          _MediaCarouselSection(
+            title: strings.newSeriesSection,
+            items: vitrin.newSeries,
+          ),
+          const SizedBox(height: 24),
+        ],
+        if (vitrin.nostalgy.isNotEmpty) ...[
+          _MediaCarouselSection(
+            title: strings.nostalgySection,
+            items: vitrin.nostalgy,
+          ),
+          const SizedBox(height: 24),
+        ],
+        if (vitrin.collections.isNotEmpty) ...[
+          _CollectionsSection(
+            title: strings.collectionsSection,
+            collections: vitrin.collections,
+            onTapCollection: controller.openCollection,
+          ),
+          const SizedBox(height: 24),
+        ],
+      ],
+    );
+  }
+}
+
+class _HeroBanner extends StatelessWidget {
+  const _HeroBanner({
+    required this.item,
+    required this.homeMsg,
+    required this.onViewDetails,
+  });
+
+  final MediaItem item;
+  final String homeMsg;
+  final VoidCallback onViewDetails;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.read<AppStateController>().strings;
+    return Container(
+      height: 230,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: DelfanColors.border),
+        gradient: const LinearGradient(
+          begin: AlignmentDirectional.centerStart,
+          end: AlignmentDirectional.centerEnd,
+          colors: [
+            Color(0xFF1A1E2E),
+            Color(0xFF10131C),
+          ],
+        ),
+      ),
+      padding: const EdgeInsets.all(24),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: DelfanColors.accentAmber.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    strings.featuredSection,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: DelfanColors.accentAmber,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  item.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w800,
+                    color: DelfanColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  [
+                    if (item.year.isNotEmpty) item.year,
+                    if (item.imdb.isNotEmpty) 'IMDb ${item.imdb}',
+                    if (homeMsg.isNotEmpty) homeMsg,
+                  ].join('  •  '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: DelfanColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: onViewDetails,
+                  icon: const Icon(Icons.info_outline_rounded),
+                  label: Text(strings.viewDetails),
+                ),
+              ],
+            ),
+          ),
+          if (item.thumbnailUrl.trim().isNotEmpty) ...[
+            const SizedBox(width: 20),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.network(
+                item.thumbnailUrl,
+                width: 124,
+                height: 180,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => Container(
+                  width: 124,
+                  height: 180,
+                  color: DelfanColors.card,
+                  alignment: Alignment.center,
+                  child: const Icon(
+                    Icons.movie_filter_rounded,
+                    color: DelfanColors.textMuted,
+                    size: 36,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ContinueWatchingShelf extends StatelessWidget {
+  const _ContinueWatchingShelf({
+    required this.title,
+    required this.entries,
+    required this.onResume,
+    required this.onRemove,
+  });
+
+  final String title;
+  final List<WatchProgressEntry> entries;
+  final void Function(WatchProgressEntry) onResume;
+  final void Function(String mediaId) onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: DelfanColors.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 112,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: entries.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 14),
+            itemBuilder: (context, index) {
+              final entry = entries[index];
+              final pct = (entry.progressFraction * 100).round();
+              return Container(
+                width: 260,
+                decoration: BoxDecoration(
+                  color: DelfanColors.card,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: DelfanColors.border),
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => onResume(entry),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.play_circle_fill_rounded,
+                              color: DelfanColors.accentAmber,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                entry.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 24,
+                                minHeight: 24,
+                              ),
+                              iconSize: 16,
+                              onPressed: () => onRemove(entry.mediaId),
+                              icon: const Icon(
+                                Icons.close_rounded,
+                                color: DelfanColors.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          [
+                            if (entry.seasonTitle.isNotEmpty) entry.seasonTitle,
+                            if (entry.qualityLabel.isNotEmpty)
+                              entry.qualityLabel,
+                            '$pct%',
+                          ].join(' • '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: DelfanColors.textSecondary,
+                          ),
+                        ),
+                        const Spacer(),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            value: entry.progressFraction,
+                            minHeight: 5,
+                            backgroundColor: DelfanColors.border,
+                            color: DelfanColors.accentAmber,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MediaCarouselSection extends StatelessWidget {
+  const _MediaCarouselSection({
+    required this.title,
+    required this.items,
+  });
+
+  final String title;
+  final List<MediaItem> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = context.watch<AppStateController>();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: DelfanColors.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 256,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: items.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 14),
+            itemBuilder: (context, index) {
+              final item = items[index];
+              return MediaPosterCard(
+                item: item,
+                isFavorite: controller.isFavorite(item.videoId),
+                onTap: () => controller.openDetails(item.videoId),
+                onToggleFavorite: () => controller.toggleFavoriteFor(item),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CollectionsSection extends StatelessWidget {
+  const _CollectionsSection({
+    required this.title,
+    required this.collections,
+    required this.onTapCollection,
+  });
+
+  final String title;
+  final List<CollectionItem> collections;
+  final void Function(CollectionItem) onTapCollection;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: DelfanColors.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 164,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: collections.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 14),
+            itemBuilder: (context, index) {
+              final c = collections[index];
+              return SizedBox(
+                width: 240,
+                child: Material(
+                  color: DelfanColors.card,
+                  borderRadius: BorderRadius.circular(12),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    key: ValueKey('home_collection_${c.id}'),
+                    onTap: () => onTapCollection(c),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (c.thumbnailUrl.trim().isNotEmpty)
+                          Image.network(
+                            c.thumbnailUrl,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => Container(
+                              color: DelfanColors.cardElevated,
+                              child: const Icon(
+                                Icons.collections_bookmark_rounded,
+                                size: 36,
+                                color: DelfanColors.textMuted,
+                              ),
+                            ),
+                          )
+                        else
+                          Container(
+                            color: DelfanColors.cardElevated,
+                            child: const Icon(
+                              Icons.collections_bookmark_rounded,
+                              size: 36,
+                              color: DelfanColors.textMuted,
+                            ),
+                          ),
+                        Container(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.transparent,
+                                Colors.black.withValues(alpha: 0.85),
+                              ],
+                            ),
+                          ),
+                        ),
+                        PositionedDirectional(
+                          bottom: 12,
+                          start: 12,
+                          end: 12,
+                          child: Text(
+                            c.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: DelfanColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}

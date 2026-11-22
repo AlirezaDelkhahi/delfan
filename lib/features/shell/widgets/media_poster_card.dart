@@ -1,0 +1,221 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/api/models/media_item.dart';
+import '../../../core/theme/delfan_theme.dart';
+
+class MediaPosterCard extends StatelessWidget {
+  const MediaPosterCard({
+    super.key,
+    required this.item,
+    required this.isFavorite,
+    required this.onTap,
+    required this.onToggleFavorite,
+    this.width = 168,
+  });
+
+  final MediaItem item;
+  final bool isFavorite;
+  final VoidCallback onTap;
+  final VoidCallback onToggleFavorite;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: width,
+      child: Container(
+        decoration: BoxDecoration(
+          color: DelfanColors.card,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: DelfanColors.border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Main clickable poster area (not nested inside favorite button)
+                  InkWell(
+                    key: ValueKey('card_open_${item.videoId}'),
+                    onTap: onTap,
+                    child: _PosterArtwork(
+                      url: item.thumbnailUrl,
+                      title: item.title,
+                    ),
+                  ),
+                  if (item.imdb.isNotEmpty)
+                    PositionedDirectional(
+                      top: 8,
+                      start: 8,
+                      child: IgnorePointer(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.78),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: DelfanColors.accentAmber.withValues(
+                                alpha: 0.5,
+                              ),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.star_rounded,
+                                size: 13,
+                                color: DelfanColors.accentAmber,
+                              ),
+                              const SizedBox(width: 3),
+                              Text(
+                                item.imdb,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: DelfanColors.accentAmber,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  // Sibling non-nested favorite button
+                  PositionedDirectional(
+                    top: 6,
+                    end: 6,
+                    child: Material(
+                      color: Colors.black.withValues(alpha: 0.65),
+                      shape: const CircleBorder(),
+                      child: IconButton(
+                        key: ValueKey('card_fav_${item.videoId}'),
+                        constraints: const BoxConstraints(
+                          minWidth: 32,
+                          minHeight: 32,
+                        ),
+                        padding: const EdgeInsets.all(5),
+                        iconSize: 17,
+                        onPressed: onToggleFavorite,
+                        icon: Icon(
+                          isFavorite
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                          color: isFavorite
+                              ? DelfanColors.accentCrimson
+                              : Colors.white70,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: DelfanColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      item.year.isNotEmpty ? item.year : '—',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: DelfanColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PosterArtwork extends StatelessWidget {
+  const _PosterArtwork({
+    required this.url,
+    required this.title,
+  });
+
+  final String url;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    if (url.trim().isEmpty) {
+      return _FallbackPoster(title: title);
+    }
+    return Image.network(
+      url,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => _FallbackPoster(title: title),
+    );
+  }
+}
+
+class _FallbackPoster extends StatelessWidget {
+  const _FallbackPoster({required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF1E293B),
+            Color(0xFF0F172A),
+          ],
+        ),
+      ),
+      padding: const EdgeInsets.all(12),
+      alignment: Alignment.center,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(
+            Icons.movie_filter_rounded,
+            size: 32,
+            color: DelfanColors.textMuted,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            title,
+            maxLines: 2,
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 12,
+              color: DelfanColors.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

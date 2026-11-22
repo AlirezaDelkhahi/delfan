@@ -1,0 +1,138 @@
+services:
+  test:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.build
+    user: "${UID:-1000}:${GID:-1000}"
+    environment:
+      HOME: /tmp
+      PUB_CACHE: /opt/pub-cache
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+    command:
+      - sh
+      - -c
+      - flutter pub get && flutter analyze && flutter test --reporter expanded
+
+  build:
+    profiles: ["build"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.build
+    user: "${UID:-1000}:${GID:-1000}"
+    environment:
+      HOME: /tmp
+      PUB_CACHE: /opt/pub-cache
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+    command:
+      - sh
+      - -c
+      - >-
+        flutter pub get &&
+        flutter build linux --release &&
+        mkdir -p /workspace/dist &&
+        rm -rf /workspace/dist/lib /workspace/dist/data /workspace/dist/delfan_linux &&
+        cp -a /workspace/build/linux/x64/release/bundle/. /workspace/dist/
+
+  appimage:
+    profiles: ["package"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.build
+    user: "${UID:-1000}:${GID:-1000}"
+    environment:
+      HOME: /tmp
+      PUB_CACHE: /opt/pub-cache
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+    command:
+      - sh
+      - -c
+      - >-
+        flutter pub get &&
+        flutter build linux --release &&
+        bash /workspace/packaging/build-appimage.sh --bundle-dir /workspace/build/linux/x64/release/bundle
+
+  deb:
+    profiles: ["package"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.build
+    user: "${UID:-1000}:${GID:-1000}"
+    environment:
+      HOME: /tmp
+      PUB_CACHE: /opt/pub-cache
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+    command:
+      - sh
+      - -c
+      - >-
+        flutter pub get &&
+        flutter build linux --release &&
+        bash /workspace/packaging/build-deb.sh --bundle-dir /workspace/build/linux/x64/release/bundle
+
+  tarball:
+    profiles: ["package"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.build
+    user: "${UID:-1000}:${GID:-1000}"
+    environment:
+      HOME: /tmp
+      PUB_CACHE: /opt/pub-cache
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+    command:
+      - sh
+      - -c
+      - >-
+        flutter pub get &&
+        flutter build linux --release &&
+        bash /workspace/packaging/build-tarball.sh --bundle-dir /workspace/build/linux/x64/release/bundle
+
+  mock-api:
+    profiles: ["dev"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.mock-api
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2).read()"
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  app:
+    profiles: ["gui"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.gui
+    user: "${UID:-1000}:${GID:-1000}"
+    environment:
+      DISPLAY: "${DISPLAY:-:0}"
+      WAYLAND_DISPLAY: "${WAYLAND_DISPLAY:-}"
+      XDG_RUNTIME_DIR: /tmp/runtime-app
+      PULSE_SERVER: unix:/tmp/runtime-app/pulse/native
+      LC_NUMERIC: C
+      DELFAN_BASE_URL: "${DELFAN_BASE_URL:-}"
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+      - "${XDG_RUNTIME_DIR:-/run/user/1000}/pulse:/tmp/runtime-app/pulse:ro"
+      # Uncomment below to forward Wayland socket when not using X11/XWayland:
+      # - "${XDG_RUNTIME_DIR:-/run/user/1000}/${WAYLAND_DISPLAY:-wayland-0}:/tmp/runtime-app/${WAYLAND_DISPLAY:-wayland-0}:rw"
+      - "${HOME}/.config/delfan-linux:/home/app/.config/delfan-linux:rw"
+    devices:
+      - /dev/dri:/dev/dri

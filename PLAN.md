@@ -1,8 +1,8 @@
 # Delfan Linux — Flutter + `media_kit` + Docker Implementation Plan
 
-> **Status:** Ready to implement (Phases 0–6 not started; existing Python CLI in `/home/ali/delfan-linux` remains intact until Phase 0 transition).
+> **Status:** Implemented & Hardened (Phases 0–6 complete; `fvm flutter analyze` -> `No issues found!`, 56/56 unit & widget tests passing).
 >
-> **How to use this plan in a new session:** Read this file first, verify the two Phase 0 APK items in `/home/ali/test-rea/delfan-linux-re/`, then execute Phases 1 through 6 sequentially via TDD and the mandatory `senior-reviewer` gate.
+> **How to use this plan:** Reference architecture, API protocol contract, and verification checklist for the Delfan Linux Flutter + `media_kit` + Docker desktop application.
 
 ---
 
@@ -84,10 +84,11 @@ When replacing the Python CLI during implementation:
 │   │   │   ├── external_player_interface.dart # Abstract launcher contract (DI boundary)
 │   │   │   └── external_player_launcher.dart  # Safe VLC/mpv/custom launcher + .srt temp download
 │   │   ├── storage/
+│   │   │   ├── file_permissions.dart      # Atomic private temp-file writes & 0600/0700 guards
 │   │   │   ├── config_store_interface.dart
 │   │   │   ├── config_store.dart           # Atomic 0600 ~/.config/delfan-linux/config.json
 │   │   │   ├── history_store_interface.dart
-│   │   │   └── history_store.dart          # ~/.config/delfan-linux/history.json
+│   │   │   └── history_store.dart          # In-memory cached ~/.config/delfan-linux/history.json
 │   │   ├── l10n/
 │   │   │   └── app_strings.dart            # EN + FA localized strings
 │   │   └── theme/
@@ -95,7 +96,7 @@ When replacing the Python CLI during implementation:
 │   └── features/
 │       ├── shell/                          # NavigationRail, TopBar, Mirror pill, VPN banner, Search box
 │       ├── auth/                           # 11-digit Phone+Pass Login dialog, Logout
-│       ├── home/                           # Vitrin hero + Continue Watching + horizontal shelves
+│       ├── home/                           # Vitrin hero + Continue Watching + shelves + Collection view & grid
 │       ├── catalog/                        # Movies & Series grids, Origin/Dub chips, infinite scroll
 │       ├── search/                         # Search input + Advanced Filters + paginated results
 │       ├── favorites/                      # Movie/Series tabs + optimistic heart toggle
@@ -112,6 +113,7 @@ When replacing the Python CLI during implementation:
     └── features/
         ├── details_selection_test.dart
         ├── player_controller_test.dart
+        ├── player_screen_widget_test.dart
         └── rtl_and_shell_widget_test.dart
 ```
 

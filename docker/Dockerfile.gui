@@ -1,0 +1,75 @@
+# syntax=docker/dockerfile:1
+
+FROM ubuntu:22.04 AS builder
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    FLUTTER_HOME=/opt/flutter \
+    PUB_CACHE=/opt/pub-cache \
+    PATH="/opt/flutter/bin:/opt/flutter/bin/cache/dart-sdk/bin:${PATH}"
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    binutils \
+    ca-certificates \
+    clang \
+    cmake \
+    curl \
+    git \
+    libegl1-mesa-dev \
+    libepoxy-dev \
+    libgl1-mesa-dev \
+    libglu1-mesa \
+    libgtk-3-dev \
+    liblzma-dev \
+    libmpv-dev \
+    make \
+    ninja-build \
+    pkg-config \
+    unzip \
+    xz-utils \
+    zip \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN git clone --depth 1 --branch 3.38.5 https://github.com/flutter/flutter.git "${FLUTTER_HOME}" \
+    && flutter --version --suppress-analytics \
+    && flutter config --no-analytics \
+    && flutter precache --linux
+
+WORKDIR /workspace
+COPY . /workspace
+
+RUN flutter pub get && flutter build linux --release
+
+
+FROM ubuntu:22.04 AS runtime
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    LC_NUMERIC=C \
+    HOME=/home/app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    fontconfig \
+    libegl1 \
+    libepoxy0 \
+    libgl1 \
+    libgtk-3-0 \
+    libmpv1 \
+    libpulse0 \
+    libstdc++6 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /workspace/assets/fonts/Vazirmatn-*.ttf /usr/local/share/fonts/vazirmatn/
+RUN fc-cache -f
+
+RUN groupadd --gid 1000 app \
+    && useradd --uid 1000 --gid 1000 --create-home --shell /usr/sbin/nologin app \
+    && mkdir -p /home/app/.config/delfan-linux /app \
+    && chown -R app:app /home/app /app
+
+WORKDIR /app
+COPY --from=builder /workspace/build/linux/x64/release/bundle/ /app/
+RUN chown -R app:app /app
+
+USER app
+
+ENTRYPOINT ["/app/delfan_linux"]

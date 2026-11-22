@@ -1,0 +1,164 @@
+name: Release Linux Packages
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version override (e.g. 1.0.0); defaults to pubspec.yaml'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux build and packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            binutils \
+            clang \
+            cmake \
+            curl \
+            desktop-file-utils \
+            file \
+            libegl1-mesa-dev \
+            libepoxy-dev \
+            libgl1-mesa-dev \
+            libglu1-mesa \
+            libgtk-3-dev \
+            liblzma-dev \
+            libmpv-dev \
+            make \
+            ninja-build \
+            pkg-config \
+            python3 \
+            squashfs-tools
+          sudo curl -fsSL -o /usr/local/bin/appimagetool \
+            "https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-x86_64.AppImage"
+          sudo chmod 0755 /usr/local/bin/appimagetool
+
+      - name: Set up Flutter 3.38.5
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.38.5'
+          channel: 'stable'
+          cache: true
+
+      - name: Resolve release version
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          set -euo pipefail
+          source packaging/lib-bundle.sh
+          raw_ver=""
+          if [[ -n "${INPUT_VERSION}" ]]; then
+            raw_ver="${INPUT_VERSION}"
+          elif [[ "${REF_TYPE}" == "tag" ]]; then
+            raw_ver="${REF_NAME}"
+          fi
+          version="$(delfan_read_version "${PWD}" "${raw_ver}")"
+          echo "VERSION=${version}" >> "${GITHUB_ENV}"
+
+      - name: Analyze and run Flutter test suite
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test --reporter expanded
+
+      - name: Build Linux release bundle
+        run: flutter build linux --release
+
+      - name: Package AppImage, .deb, and portable tarball
+        run: |
+          mkdir -p release-assets
+          bash packaging/build-appimage.sh \
+            --bundle-dir build/linux/x64/release/bundle \
+            --output-dir release-assets
+          bash packaging/build-deb.sh \
+            --bundle-dir build/linux/x64/release/bundle \
+            --version "${VERSION}" \
+            --output-dir release-assets
+          bash packaging/build-tarball.sh \
+            --bundle-dir build/linux/x64/release/bundle \
+            --version "${VERSION}" \
+            --output-dir release-assets
+
+      - name: Generate checksums and pinned PKGBUILD
+        run: |
+          python3 - "${VERSION}" <<'PY'
+          import hashlib
+          import pathlib
+          import re
+          import sys
+
+          version = sys.argv[1]
+          assets = pathlib.Path("release-assets")
+          targets = [
+              "Delfan-Linux-x86_64.AppImage",
+              f"delfan-linux_{version}_amd64.deb",
+              f"delfan-linux-{version}-linux-x64.tar.gz",
+          ]
+          sums = {}
+          lines = []
+          for name in targets:
+              p = assets / name
+              digest = hashlib.sha256(p.read_bytes()).hexdigest()
+              sums[name] = digest
+              lines.append(f"{digest}  {name}")
+          (assets / "SHA256SUMS.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+          tarball_sum = sums[f"delfan-linux-{version}-linux-x64.tar.gz"]
+          arch_pkgver = re.sub(r"[-~+]", ".", version)
+          pkgbuild = pathlib.Path("packaging/PKGBUILD").read_text(encoding="utf-8")
+
+          pkgbuild, c_pkgver = re.subn(
+              r"(?m)^pkgver=.*$",
+              f"pkgver={arch_pkgver}",
+              pkgbuild,
+              count=1,
+          )
+          pkgbuild, c_rawver = re.subn(
+              r"(?m)^_pkgver=.*$",
+              f"_pkgver={version}",
+              pkgbuild,
+              count=1,
+          )
+          pkgbuild, c_sum = re.subn(
+              r"(?m)^sha256sums_x86_64=\(.*\)$",
+              f"sha256sums_x86_64=('{tarball_sum}')",
+              pkgbuild,
+              count=1,
+          )
+          if c_pkgver != 1 or c_rawver != 1 or c_sum != 1:
+              raise SystemExit(
+                  f"Unexpected PKGBUILD substitution counts: pkgver={c_pkgver}, _pkgver={c_rawver}, sum={c_sum}"
+              )
+          (assets / "PKGBUILD").write_text(pkgbuild, encoding="utf-8")
+          PY
+
+      - name: Upload workflow build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: delfan-linux-${{ env.VERSION }}
+          path: release-assets/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: release-assets/*

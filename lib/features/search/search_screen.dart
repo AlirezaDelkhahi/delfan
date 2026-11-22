@@ -1,0 +1,447 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/api/models/filter_options.dart';
+import '../../core/theme/delfan_theme.dart';
+import '../shell/app_state_controller.dart';
+import '../shell/widgets/media_poster_card.dart';
+
+class SearchScreen extends StatefulWidget {
+  const SearchScreen({super.key});
+
+  @override
+  State<SearchScreen> createState() => _SearchScreenState();
+}
+
+class _SearchScreenState extends State<SearchScreen> {
+  late final AppStateController _controller;
+  late final TextEditingController _queryCtrl;
+  late final TextEditingController _yearFromCtrl;
+  late final TextEditingController _yearToCtrl;
+  late final TextEditingController _imdbCtrl;
+  String _lastObservedControllerQuery = '';
+  bool _showFilters = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = context.read<AppStateController>();
+    final q = _controller.searchQuery;
+    _lastObservedControllerQuery = q.query;
+    _queryCtrl = TextEditingController(text: q.query);
+    _yearFromCtrl = TextEditingController(text: q.yearFrom);
+    _yearToCtrl = TextEditingController(text: q.yearTo);
+    _imdbCtrl = TextEditingController(text: q.imdb);
+    _controller.addListener(_onControllerChanged);
+  }
+
+  void _onControllerChanged() {
+    final next = _controller.searchQuery.query;
+    if (next != _lastObservedControllerQuery) {
+      _lastObservedControllerQuery = next;
+      if (_queryCtrl.text != next) {
+        _queryCtrl.value = TextEditingValue(
+          text: next,
+          selection: TextSelection.collapsed(offset: next.length),
+        );
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_onControllerChanged);
+    _queryCtrl.dispose();
+    _yearFromCtrl.dispose();
+    _yearToCtrl.dispose();
+    _imdbCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = context.watch<AppStateController>();
+    final strings = controller.strings;
+    final q = controller.searchQuery;
+    final options = controller.filterOptions;
+
+    final uniqueGenres = <GenreOption>[];
+    final seenGenreIds = <String>{};
+    for (final g in options.genres) {
+      final id = g.id.trim();
+      if (id.isNotEmpty && seenGenreIds.add(id)) {
+        uniqueGenres.add(g);
+      }
+    }
+
+    final uniqueCountries = <CountryOption>[];
+    final seenCountryIds = <String>{};
+    for (final c in options.countries) {
+      final id = c.id.trim();
+      if (id.isNotEmpty && seenCountryIds.add(id)) {
+        uniqueCountries.add(c);
+      }
+    }
+
+    const dubValues = <String>{'', 'dub', 'sub', 'nosub'};
+    const sortValues = <String>{
+      '',
+      'YearNew',
+      'YearOld',
+      'ImdbLager',
+      'ImdbSmall',
+      'NewMovie',
+      'OldMovie',
+    };
+    const seriesStatusValues = <String>{
+      '',
+      'SerieInPlay',
+      'SerieEnd',
+      'SerieKansel',
+    };
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      key: const ValueKey('search_input_field'),
+                      controller: _queryCtrl,
+                      decoration: InputDecoration(
+                        hintText: strings.searchPlaceholder,
+                        prefixIcon: const Icon(Icons.search_rounded),
+                      ),
+                      onSubmitted: (val) {
+                        final clean = val.trim();
+                        _lastObservedControllerQuery = clean;
+                        controller.updateSearchQuery(
+                          q.copyWith(query: clean),
+                        );
+                        controller.runSearch(reset: true);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  FilledButton.icon(
+                    key: const ValueKey('search_submit_btn'),
+                    onPressed: () {
+                      final clean = _queryCtrl.text.trim();
+                      _lastObservedControllerQuery = clean;
+                      controller.updateSearchQuery(
+                        q.copyWith(
+                          query: clean,
+                          yearFrom: _yearFromCtrl.text.trim(),
+                          yearTo: _yearToCtrl.text.trim(),
+                          imdb: _imdbCtrl.text.trim(),
+                        ),
+                      );
+                      controller.runSearch(reset: true);
+                    },
+                    icon: const Icon(Icons.search_rounded),
+                    label: Text(strings.applySearch),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        setState(() => _showFilters = !_showFilters),
+                    icon: const Icon(Icons.tune_rounded),
+                    label: Text(strings.advancedFilters),
+                  ),
+                ],
+              ),
+              if (_showFilters) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: DelfanColors.card,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: DelfanColors.border),
+                  ),
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      ChoiceChip(
+                        label: Text(strings.originAll),
+                        selected: q.mediaType.isEmpty,
+                        onSelected: (_) => controller.updateSearchQuery(
+                          q.copyWith(mediaType: ''),
+                        ),
+                      ),
+                      ChoiceChip(
+                        label: Text(strings.navMovies),
+                        selected: q.mediaType == 'movie',
+                        onSelected: (_) => controller.updateSearchQuery(
+                          q.copyWith(mediaType: 'movie', stateSerie: ''),
+                        ),
+                      ),
+                      ChoiceChip(
+                        label: Text(strings.navSeries),
+                        selected: q.mediaType == 'serie',
+                        onSelected: (_) => controller.updateSearchQuery(
+                          q.copyWith(mediaType: 'serie'),
+                        ),
+                      ),
+                      DropdownButton<String>(
+                        key: const ValueKey('search_dub_dropdown'),
+                        value: dubValues.contains(q.dub) ? q.dub : '',
+                        items: [
+                          DropdownMenuItem(
+                            value: '',
+                            child: Text(strings.dubAll),
+                          ),
+                          DropdownMenuItem(
+                            value: 'dub',
+                            child: Text(strings.dubDubbed),
+                          ),
+                          DropdownMenuItem(
+                            value: 'sub',
+                            child: Text(strings.dubSubbed),
+                          ),
+                          DropdownMenuItem(
+                            value: 'nosub',
+                            child: Text(strings.dubNoSub),
+                          ),
+                        ],
+                        onChanged: (val) => controller.updateSearchQuery(
+                          q.copyWith(dub: val ?? ''),
+                        ),
+                      ),
+                      if (uniqueGenres.isNotEmpty)
+                        DropdownButton<String>(
+                          key: const ValueKey('search_genre_dropdown'),
+                          value: seenGenreIds.contains(q.genre) ? q.genre : '',
+                          hint: Text(strings.genreLabel),
+                          items: [
+                            DropdownMenuItem(
+                              value: '',
+                              child: Text(strings.genreLabel),
+                            ),
+                            for (final g in uniqueGenres)
+                              DropdownMenuItem(
+                                value: g.id.trim(),
+                                child: Text(g.name),
+                              ),
+                          ],
+                          onChanged: (val) => controller.updateSearchQuery(
+                            q.copyWith(genre: val ?? ''),
+                          ),
+                        ),
+                      if (uniqueCountries.isNotEmpty)
+                        DropdownButton<String>(
+                          key: const ValueKey('search_country_dropdown'),
+                          value: seenCountryIds.contains(q.country)
+                              ? q.country
+                              : '',
+                          hint: Text(strings.countryLabel),
+                          items: [
+                            DropdownMenuItem(
+                              value: '',
+                              child: Text(strings.countryLabel),
+                            ),
+                            for (final c in uniqueCountries)
+                              DropdownMenuItem(
+                                value: c.id.trim(),
+                                child: Text(c.name),
+                              ),
+                          ],
+                          onChanged: (val) => controller.updateSearchQuery(
+                            q.copyWith(country: val ?? ''),
+                          ),
+                        ),
+                      DropdownButton<String>(
+                        key: const ValueKey('search_sort_dropdown'),
+                        value: sortValues.contains(q.sortBy) ? q.sortBy : '',
+                        items: [
+                          DropdownMenuItem(
+                            value: '',
+                            child: Text(strings.defaultSort),
+                          ),
+                          DropdownMenuItem(
+                            value: 'YearNew',
+                            child: Text(strings.sortYearNew),
+                          ),
+                          DropdownMenuItem(
+                            value: 'YearOld',
+                            child: Text(strings.sortYearOld),
+                          ),
+                          DropdownMenuItem(
+                            value: 'ImdbLager',
+                            child: Text(strings.sortImdbHigh),
+                          ),
+                          DropdownMenuItem(
+                            value: 'ImdbSmall',
+                            child: Text(strings.sortImdbLow),
+                          ),
+                          DropdownMenuItem(
+                            value: 'NewMovie',
+                            child: Text(strings.sortNewest),
+                          ),
+                          DropdownMenuItem(
+                            value: 'OldMovie',
+                            child: Text(strings.sortOldest),
+                          ),
+                        ],
+                        onChanged: (val) => controller.updateSearchQuery(
+                          q.copyWith(sortBy: val ?? ''),
+                        ),
+                      ),
+                      if (q.mediaType != 'movie')
+                        DropdownButton<String>(
+                          key: const ValueKey('search_series_status_dropdown'),
+                          value: seriesStatusValues.contains(q.stateSerie)
+                              ? q.stateSerie
+                              : '',
+                          items: [
+                            DropdownMenuItem(
+                              value: '',
+                              child: Text(strings.statusAll),
+                            ),
+                            DropdownMenuItem(
+                              value: 'SerieInPlay',
+                              child: Text(strings.statusOngoing),
+                            ),
+                            DropdownMenuItem(
+                              value: 'SerieEnd',
+                              child: Text(strings.statusEnded),
+                            ),
+                            DropdownMenuItem(
+                              value: 'SerieKansel',
+                              child: Text(strings.statusCanceled),
+                            ),
+                          ],
+                          onChanged: (val) => controller.updateSearchQuery(
+                            q.copyWith(stateSerie: val ?? ''),
+                          ),
+                        ),
+                      SizedBox(
+                        width: 110,
+                        child: TextField(
+                          controller: _yearFromCtrl,
+                          decoration: InputDecoration(
+                            labelText: strings.yearFrom,
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 110,
+                        child: TextField(
+                          controller: _yearToCtrl,
+                          decoration: InputDecoration(
+                            labelText: strings.yearTo,
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 110,
+                        child: TextField(
+                          controller: _imdbCtrl,
+                          decoration: InputDecoration(
+                            labelText: strings.minImdb,
+                          ),
+                        ),
+                      ),
+                      FilterChip(
+                        key: const ValueKey('search_exact_chip'),
+                        label: Text(strings.exactMatch),
+                        selected: q.exact,
+                        onSelected: (val) => controller.updateSearchQuery(
+                          q.copyWith(exact: val),
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: () {
+                          _yearFromCtrl.clear();
+                          _yearToCtrl.clear();
+                          _imdbCtrl.clear();
+                          controller.resetSearchFilters();
+                        },
+                        icon: const Icon(Icons.restart_alt_rounded),
+                        label: Text(strings.resetFilters),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        Expanded(
+          child: controller.isLoadingSearch && controller.searchResults.isEmpty
+              ? const Center(child: CircularProgressIndicator())
+              : controller.searchResults.isEmpty
+                  ? Center(
+                      child: Text(
+                        strings.noResults,
+                        style: const TextStyle(
+                          color: DelfanColors.textSecondary,
+                        ),
+                      ),
+                    )
+                  : CustomScrollView(
+                      slivers: [
+                        SliverPadding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 24,
+                            vertical: 8,
+                          ),
+                          sliver: SliverGrid(
+                            gridDelegate:
+                                const SliverGridDelegateWithMaxCrossAxisExtent(
+                                  maxCrossAxisExtent: 195,
+                                  mainAxisSpacing: 16,
+                                  crossAxisSpacing: 16,
+                                  childAspectRatio: 0.66,
+                                ),
+                            delegate: SliverChildBuilderDelegate(
+                              (context, index) {
+                                final item = controller.searchResults[index];
+                                return MediaPosterCard(
+                                  item: item,
+                                  isFavorite: controller.isFavorite(
+                                    item.videoId,
+                                  ),
+                                  onTap: () => controller.openDetails(
+                                    item.videoId,
+                                  ),
+                                  onToggleFavorite: () =>
+                                      controller.toggleFavoriteFor(item),
+                                );
+                              },
+                              childCount: controller.searchResults.length,
+                            ),
+                          ),
+                        ),
+                        if (!controller.searchIsEnd)
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 20),
+                              child: Center(
+                                child: FilledButton.tonalIcon(
+                                  onPressed: controller.isLoadingSearch
+                                      ? null
+                                      : () => controller.runSearch(
+                                          reset: false,
+                                        ),
+                                  icon: const Icon(Icons.expand_more_rounded),
+                                  label: Text(strings.loadMore),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+        ),
+      ],
+    );
+  }
+}

@@ -1,2 +1,31 @@
+# Python
 __pycache__/
 *.py[cod]
+
+# IDE & Editor Metadata
+.idea/
+.vscode/
+*.iml
+.metadata
+
+# FVM Version Cache
+.fvm/
+.fvm/flutter_sdk
+
+# Flutter / Dart
+.dart_tool/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+linux/flutter/ephemeral/
+
+# Build & Packaging Artifacts
+dist/
+release-assets/
+*.AppImage
+*.deb
+*.tar.gz
+packaging/src/
+packaging/pkg/
+packaging/*.tar.*

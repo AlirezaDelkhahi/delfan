@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Delfan
+GenericName=Streaming Media Client
+Comment=Delfan Linux streaming desktop client powered by Flutter and libmpv
+Exec=delfan_linux
+Icon=delfan-linux
+Terminal=false
+Categories=AudioVideo;Video;Player;
+StartupWMClass=com.delfan.delfan_linux
+Keywords=video;streaming;movie;series;player;

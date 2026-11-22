@@ -1,0 +1,54 @@
+# syntax=docker/dockerfile:1
+
+FROM ubuntu:22.04
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    FLUTTER_HOME=/opt/flutter \
+    PUB_CACHE=/opt/pub-cache \
+    APPIMAGE_EXTRACT_AND_RUN=1 \
+    PATH="/opt/flutter/bin:/opt/flutter/bin/cache/dart-sdk/bin:${PATH}"
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    binutils \
+    ca-certificates \
+    clang \
+    cmake \
+    curl \
+    desktop-file-utils \
+    file \
+    git \
+    libegl1-mesa-dev \
+    libepoxy-dev \
+    libgl1-mesa-dev \
+    libglu1-mesa \
+    libgtk-3-dev \
+    liblzma-dev \
+    libmpv-dev \
+    make \
+    ninja-build \
+    pkg-config \
+    python3 \
+    squashfs-tools \
+    unzip \
+    xz-utils \
+    zip \
+    && rm -rf /var/lib/apt/lists/*
+
+# Trust mounted workspace and Flutter SDK checkout regardless of host UID.
+RUN git config --system --add safe.directory /opt/flutter \
+    && git config --system --add safe.directory /workspace
+
+# Install pinned Flutter 3.38.5 stable SDK and pre-cache Linux desktop artifacts.
+RUN git clone --depth 1 --branch 3.38.5 https://github.com/flutter/flutter.git "${FLUTTER_HOME}" \
+    && flutter --version --suppress-analytics \
+    && flutter config --no-analytics \
+    && flutter precache --linux \
+    && mkdir -p "${PUB_CACHE}" \
+    && chmod -R a+rwX "${FLUTTER_HOME}" "${PUB_CACHE}"
+
+# Install pinned appimagetool 1.9.0 release (runs with APPIMAGE_EXTRACT_AND_RUN=1 without /dev/fuse).
+RUN curl -fsSL -o /usr/local/bin/appimagetool \
+    "https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-x86_64.AppImage" \
+    && chmod 0755 /usr/local/bin/appimagetool
+
+WORKDIR /workspace

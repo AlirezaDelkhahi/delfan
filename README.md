@@ -1,144 +1,180 @@
 # Delfan Linux
 
-Linux client for Delfan.
+Standalone native Linux desktop streaming client for Delfan, built with **Flutter Linux (`3.38.5`)** and **`media_kit` (`libmpv`)**, with optional **External Player (`VLC`, `mpv`, custom binary)** launching and **Docker / Ubuntu 22.04 LTS AppImage** cross-distro packaging.
 
-## Overview & Project Status
+## Features
 
-- **Available today:** A **Python 3 CLI client and `mpv` launcher** ([`cli.py`](cli.py), [`client.py`](client.py), [`player.py`](player.py)) supporting authentication, paginated search, season/episode/quality/subtitle selection, stream URL resolution, and playback via `mpv`.
-- **Planned next:** A **Flutter Linux + `media_kit` (`libmpv`) desktop GUI** with external player support (`VLC`, `mpv`, or custom binary) and **Docker / Ubuntu 22.04 LTS AppImage** cross-distro packaging, tracked in [`PLAN.md`](PLAN.md).
+- **Full Streaming Browser UI:**
+  - **Home (`Vitrin`):** Featured banner, **Continue Watching** shelf with resume progress bars, horizontal media carousels (`vige`, `updated_serie`, `NewMovie`, `NewSerie`, `Nostalgy`, `Collection`), and quick genre filters.
+  - **Movies & Series Catalogs:** Origin filters (`All`, `Foreign`, `Iranian`), audio/subtitle filters (`All`, `Dubbed`, `Subtitled`, `Original`), and infinite-scroll / paginated poster grids.
+  - **Search & Advanced Filters:** Search by title/actor with media type, audio/subtitle track, genre, country, year range, minimum IMDb score, sort order, series status, and exact-title filters.
+  - **Favorites:** Segmented Movie / Series tabs with paginated loading, optimistic favorite toggling, and full rollback on network failure.
+  - **Details & Episode Picker:** Poster display, IMDb/year/genre/country metadata, Cast & Crew strip, default-player CTA (`Built-in`, `VLC`, `mpv`, or custom executable), season tabs (bounds-clamped), quality/episode rows with `[VIP]`, `[Disabled]`, and `[Watched]` badges, merged subtitle selector, trailer playback, and related titles.
+- **Built-in & External Playback:**
+  - **Embedded `media_kit` (`libmpv`) Player:** Single-window hardware-accelerated playback, automatic embedded MKV soft-subtitle + external `.srt`/`.vtt`/`.ass` subtitle switching (`C` shortcut & subtitle menu) with RTL-aware `Vazirmatn` rendering, audio track selector, playback speed (`0.75x`–`2.0x`), keyboard shortcuts (`Space`, `←`/`→`, `↑`/`↓`, `M`, `F`, `C`, `Esc`), native GTK fullscreen, and automatic 10-second + pause/exit resume position saving (with trailer isolation so trailers never overwrite episode progress).
+  - **External Player Launcher:** Launch streams directly in **VLC** (`vcp` / `BtnPlayVlc` mode with automatic private temp `.srt` download via `--sub-file`), **external `mpv`**, or a **custom executable** using `Process.start(..., runInShell: false)` and `--` argument separation.
+- **Bilingual RTL / LTR Interface:** Instant live switch between **Persian (`فارسی`, RTL, `Vazirmatn`)** and **English (`LTR`, `Inter`)**, plus server-side catalog title language switching (`Fa` / `EN`).
+- **Session & Config Compatibility:**
+  - Atomic `0600` config persistence in `~/.config/delfan-linux/config.json` (`0700` directory) compatible with existing `android_id`, `user_name`, `token`, and `base_url` sessions.
+  - Automatic mirror fallback (`base_url` -> default mirror -> GitHub fallback list), `forse` (`TT`/`TF`) handling, serialized rotating-token queue (`q1`, `q2`, `an`, `s_n`), and VPN/proxy block banner (`allow != "T"`) with one-click retry.
+  - Watch progress and watched episode IDs persisted in `~/.config/delfan-linux/history.json`.
 
-## Features (Current Python CLI)
+---
 
-- **Authentication & session bootstrap:** 11-digit phone number + password login and session bootstrap with automatic mirror fallback (saved `base_url` -> default mirror -> GitHub fallback list).
-- **Secure atomic config persistence:** Stores config in `~/.config/delfan-linux/config.json` using atomic temporary-file replacement with `0700` directory permissions and `0600` file permissions.
-- **Interactive paginated search:** Search movies and series with media type (`movie` / `serie`), dub/subtitle (`all` / `dub` / `sub` / `nosub`), exact-match (`--exact`), and starting page (`--page`) filters.
-- **Interactive media & subtitle selection:** Choose seasons (for series), qualities/episodes (showing `[VIP]` and `[disabled]` link tags when applicable), and subtitles (`[0] No subtitle` or available subtitle tracks).
-- **Playback resolution & `mpv` integration:** Resolves playback URLs in `mpp` or `vcp` mode, with `--print-only` to print the resolved stream URL (and subtitle URL, if chosen) or direct playback through `mpv` using `--force-media-title`, `--sub-file`, and the `--` argument separator.
+## Installing on Linux (End Users)
 
-## Requirements & Installation
+Pre-built x86_64 binaries compiled on **Ubuntu 22.04 LTS (`glibc 2.35`)** are published on [GitHub Releases](https://github.com/AlirezaDelkhahi/delfan-linux/releases) for both Ubuntu/Debian and Arch-based distributions:
 
-- **Python:** Python 3.10+ (uses `from __future__ import annotations` and `X | Y` union type syntax)
-- **Python package:** `requests`
-- **Media player:** `mpv` available in `PATH` (required for playback; `--print-only` works without `mpv`)
-
-### Installing Dependencies
-
-**Manjaro / Arch Linux:**
-
-```bash
-sudo pacman -S python-requests mpv
-```
-
-**Ubuntu / Debian:**
+### Ubuntu / Debian / Linux Mint (`.deb`)
 
 ```bash
-sudo apt install python3-requests mpv
+sudo apt install ./delfan-linux_<version>_amd64.deb
 ```
 
-**Or install `requests` via `pip`:**
+Using `apt install ./` automatically resolves host GTK/OpenGL libraries, installs a desktop launcher (`Delfan`), and links `/usr/bin/delfan-linux`. *(Optional: install `vlc` or `mpv` to use external player mode.)*
+
+### Arch Linux / Manjaro / EndeavourOS (`PKGBUILD`)
+
+Download `PKGBUILD` from the GitHub Release assets and build/install locally:
 
 ```bash
-pip install requests
+mkdir -p delfan-linux-pkg && cd delfan-linux-pkg
+curl -fsSL -O https://github.com/AlirezaDelkhahi/delfan-linux/releases/latest/download/PKGBUILD
+makepkg -si
 ```
 
-## CLI Usage
+*(If published to the AUR as `delfan-linux-bin`, users can install directly with `yay -S delfan-linux-bin` or `pamac build delfan-linux-bin`.)*
 
-The global `--config PATH` option must appear **before** the subcommand (default: `~/.config/delfan-linux/config.json`).
+### Universal Single-File AppImage (Any Distro)
 
-```text
-python3 cli.py [--config PATH] <command> ...
+```bash
+chmod +x Delfan-Linux-x86_64.AppImage
+./Delfan-Linux-x86_64.AppImage
 ```
 
-### Commands
+> **Ubuntu 22.04 / 24.04 tip:** Ubuntu does not pre-install FUSE 2. Either install `libfuse2t64` (Ubuntu 24.04) / `libfuse2` (Ubuntu 22.04), run with `--appimage-extract-and-run`, or install the native `.deb` package above.
 
-- **Log in with 11-digit phone number and password:**
+---
 
-  ```bash
-  python3 cli.py login [--phone PHONE]
-  ```
+## Requirements (Host Build & Run)
 
-- **Show active server, device ID, and account status:**
+- **Flutter SDK:** `3.38.5` (via `fvm`, pinned in [`.fvmrc`](.fvmrc))
+- **Linux Desktop Packages:**
+  - **Manjaro / Arch Linux:**
+    ```bash
+    sudo pacman -S clang cmake ninja pkgconf gtk3 mpv vlc
+    ```
+  - **Ubuntu / Debian:**
+    ```bash
+    sudo apt install clang cmake ninja-build pkg-config libgtk-3-dev libmpv-dev mpv vlc
+    ```
 
-  ```bash
-  python3 cli.py status
-  ```
+---
 
-- **Search movies and series:**
+## Build, Run & Test (Native Host)
 
-  ```bash
-  python3 cli.py search [QUERY] [--type movie|serie] [--dub all|dub|sub|nosub] [--exact] [--page N] [--mode mpp|vcp] [--print-only]
-  ```
+```bash
+# Install Dart/Flutter packages
+fvm flutter pub get
 
-- **Fetch details and play a video by ID:**
+# Static analysis & unit/widget test suite
+fvm flutter analyze
+fvm flutter test --reporter expanded
 
-  ```bash
-  python3 cli.py play VIDEO_ID [--mode mpp|vcp] [--print-only]
-  ```
+# Run in desktop debug mode
+fvm flutter run -d linux
 
-- **Log out (clears `user_name` and `token` while keeping `android_id` and `base_url`):**
+# Build native Linux release bundle
+fvm flutter build linux --release
+./build/linux/x64/release/bundle/delfan_linux
+```
 
-  ```bash
-  python3 cli.py logout
-  ```
+To test offline or while a VPN is active, run against the local mock Delfan API server:
 
-### Interactive Controls & Link Tags
+```bash
+python3 docker/mock_api/server.py &
+DELFAN_BASE_URL=http://127.0.0.1:8080 ./build/linux/x64/release/bundle/delfan_linux
+```
 
-- **During `search`:**
-  - Enter `1-N` to select a result and proceed to playback selection.
-  - Enter `n` for the next page (when available) or `p` for the previous page (when on page `> 1`).
-  - Enter `q` (or press Enter) to quit.
-- **During `play` (and after picking a `search` result):**
-  - Series prompt for a season first, then an episode/quality; movies prompt directly for a quality.
-  - `[VIP]` links require a logged-in session with an active account (`stete_account == "T"`).
-  - `[disabled]` links are blocked for the selected playback mode (`mpp` or `vcp`).
-  - When subtitles are available, select `[0]` for **No subtitle** (default on Enter) or `1-N` to pass the chosen subtitle to `mpv` (or print it with `--print-only`).
+---
 
-## Configuration & Troubleshooting
+## Docker, Cross-Distro Builds & Automated Releases
 
-### Configuration File
+[`docker-compose.yml`](docker-compose.yml) builds inside **Ubuntu 22.04 LTS (`glibc 2.35`)** so compiled binaries, AppImages, `.deb` packages, and tarballs run across Ubuntu 22.04/24.04, Debian, Mint, Fedora, and Manjaro/Arch:
 
-On first run, the CLI creates `~/.config/delfan-linux/config.json` (with `0700` directory and `0600` file permissions) containing:
+```bash
+# 1. Run analyzer and all unit/widget tests inside Ubuntu 22.04 container
+docker compose run --rm test
 
-- `android_id` (auto-generated 16-character hex device identifier if missing)
-- `user_name`
-- `token`
-- `base_url`
+# 2. Build Ubuntu 22.04-compatible Linux release bundle into ./dist/
+docker compose --profile build run --rm build
 
-Never share your `config.json` or `token`.
+# 3. Package portable AppImage, Ubuntu/Debian .deb, or .tar.gz into ./dist/
+docker compose --profile package run --rm appimage
+docker compose --profile package run --rm deb
+docker compose --profile package run --rm tarball
 
-### Common Issues
+# 4. Start offline mock Delfan API server on 127.0.0.1:8080
+docker compose --profile dev up -d mock-api
 
-- **VPN / Proxy blocked:**
-  If the server rejects the connection with:
-  `Access blocked by server (allow=...). Please disable your VPN/proxy and retry.`
-  disable your VPN or proxy and run the command again.
-- **`mpv` not found in `PATH`:**
-  If playback fails with `'mpv' was not found in PATH. Install mpv (e.g. via your package manager) to play streams.`, install `mpv` using your distro's package manager or pass `--print-only` to inspect the resolved stream URL instead.
+# 5. Optional containerized GUI execution (forwards X11/Wayland, /dev/dri, audio, and ~/.config/delfan-linux)
+docker compose --profile gui up app
+```
 
-## Repository Structure & Testing
+### Automated GitHub Releases
+
+[`.github/workflows/release.yml`](.github/workflows/release.yml) builds, tests, and attaches `Delfan-Linux-x86_64.AppImage`, `delfan-linux_<version>_amd64.deb`, `delfan-linux-<version>-linux-x64.tar.gz`, `SHA256SUMS.txt`, and a checksum-pinned `PKGBUILD` automatically on every `v*` tag push:
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+---
+
+## Repository Structure
 
 ```text
 .
-├── cli.py                 # CLI entrypoint, argument parser, and interactive prompts
-├── client.py              # Delfan API client, fallback resolution, CDN URL rewrite, config persistence
-├── player.py              # Safe mpv command builder and subprocess launcher
-├── tests/
-│   └── test_delfan.py     # Unit tests (mocked HTTP/I/O, no live credentials required)
-├── PLAN.md                # Roadmap for Flutter Linux desktop GUI & Docker packaging
-└── README.md              # Project documentation
+├── pubspec.yaml                                    # Flutter dependencies & bundled Vazirmatn/Inter fonts
+├── linux/                                          # GTK3 Linux runner, CMake, LC_NUMERIC=C & fullscreen channel
+├── lib/
+│   ├── main.dart                                   # MediaKit initialization & dependency injection
+│   ├── app.dart                                    # Theme, locale, and RTL/LTR Directionality
+│   ├── core/
+│   │   ├── api/                                    # DelfanApiInterface, DelfanClient, protocol.dart, models
+│   │   ├── player/                                 # ExternalPlayerInterface & ExternalPlayerLauncher (VLC/mpv)
+│   │   ├── storage/                                # Atomic 0600 FileConfigStore & FileHistoryStore
+│   │   ├── l10n/                                   # Bilateral FA/EN strings
+│   │   └── theme/                                  # Cinema dark theme tokens
+│   └── features/
+│       ├── shell/                                  # AppStateController, AppShell, MediaPosterCard
+│       ├── home/                                   # Vitrin hero, Continue Watching, horizontal shelves
+│       ├── catalog/                                # Movies & Series filterable grids
+│       ├── search/                                 # Search & collapsible Advanced Filters
+│       ├── favorites/                              # Movie/Series favorites tabs
+│       ├── details/                                # Details, season/quality/subtitle picker, external launch
+│       ├── player/                                 # Embedded media_kit libmpv player & OSD controls
+│       ├── auth/                                   # 11-digit phone + password login dialog
+│       └── settings/                               # Account, language, default player, mirror diagnostics
+├── test/
+│   ├── core/                                       # Protocol, config store, history store, client, external player tests
+│   └── features/                                   # Season clamping, player resume/trailer, RTL/LTR widget tests
+├── docker/
+│   ├── Dockerfile.build                            # Ubuntu 22.04 LTS Flutter 3.38.5 + appimagetool builder
+│   ├── Dockerfile.gui                              # Multi-stage slim Ubuntu runtime container
+│   ├── Dockerfile.mock-api                         # Python 3.12-slim mock server container
+│   └── mock_api/server.py                          # Stateful mock Delfan API server (all 11 actions)
+├── .github/workflows/
+│   └── release.yml                                 # Ubuntu 22.04 CI release workflow (AppImage, .deb, .tar.gz, PKGBUILD)
+├── packaging/
+│   ├── lib-bundle.sh                               # Shared runtime library bundler & wrapper generator
+│   ├── build-appimage.sh                           # Portable x86_64 AppImage packager
+│   ├── build-deb.sh                                # Ubuntu/Debian amd64 .deb packager
+│   ├── build-tarball.sh                            # Portable Linux x86_64 .tar.gz packager
+│   ├── PKGBUILD                                    # Arch / Manjaro AUR delfan-linux-bin recipe
+│   ├── delfan-linux.svg                            # Vector application icon
+│   └── delfan-linux.desktop                        # FreeDesktop launcher entry
+├── docker-compose.yml                              # Multi-service Compose orchestration
+└── PLAN.md                                         # Architecture & protocol implementation specification
 ```
-
-Run the unit test suite and syntax check:
-
-```bash
-python3 -m unittest discover -s tests -v
-python3 -m py_compile client.py player.py cli.py tests/test_delfan.py
-```
-
-## Roadmap (Desktop GUI & Docker)
-
-The next phase of this repository replaces/upgrades the CLI workflow into a full desktop application tracked in [`PLAN.md`](PLAN.md):
-
-- **Flutter Linux + `media_kit` (`libmpv`)** embedded player with RTL Persian / LTR English localization and watch history/resume support.
-- **External player launcher** supporting `VLC`, `mpv`, or a custom binary alongside existing `~/.config/delfan-linux/config.json` session compatibility.
-- **Reproducible Ubuntu 22.04 LTS Docker builds**, portable **x86_64 AppImage** packaging, and an offline **`mock-api`** container for development and testing.

@@ -1,0 +1,16 @@
+.git
+build/
+.dart_tool/
+dist/
+release-assets/
+.fvm/
+.idea/
+.vscode/
+__pycache__/
+*.py[cod]
+*.AppImage
+*.deb
+*.tar.gz
+packaging/src/
+packaging/pkg/
+packaging/*.tar.*

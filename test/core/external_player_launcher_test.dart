@@ -1,0 +1,298 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:delfan_linux/core/api/delfan_exceptions.dart';
+import 'package:delfan_linux/core/api/models/media_details.dart';
+import 'package:delfan_linux/core/player/external_player_interface.dart';
+import 'package:delfan_linux/core/player/external_player_launcher.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+void main() {
+  group('ExternalPlayerLauncher', () {
+    late Directory tempDir;
+
+    const cdn = CdnRewriteParts(
+      htt: 'https://',
+      videoSizer: 'cdn.',
+      searchPlay: 'delfan',
+      ply: '.ir',
+      haveHd: '/dl/',
+    );
+
+    setUp(() {
+      tempDir = Directory.systemTemp.createTempSync('delfan_ext_player_test_');
+    });
+
+    tearDown(() {
+      if (tempDir.existsSync()) {
+        tempDir.deleteSync(recursive: true);
+      }
+    });
+
+    test('launches VLC in vcp mode and downloads remote .srt to private temp file', () async {
+      String? launchedExe;
+      List<String>? launchedArgs;
+
+      final mockHttp = MockClient((request) async {
+        expect(request.url.toString(), 'https://subs.example.org/fa.srt');
+        return http.Response.bytes(
+          utf8.encode('1\n00:00:01,000 --> 00:00:03,000\nسلام\n'),
+          200,
+        );
+      });
+
+      final launcher = ExternalPlayerLauncher(
+        httpClient: mockHttp,
+        subtitleTempRoot: tempDir,
+        executableResolver: (name) => name == 'vlc' ? '/usr/bin/vlc' : null,
+        processStarter: (exe, args) async {
+          launchedExe = exe;
+          launchedArgs = args;
+        },
+      );
+
+      const link = MediaLink(
+        id: '10',
+        name: '1080p',
+        link: 'http://old.mirror/movies/film.mkv',
+        end: '?token=1',
+        btnPlayOnline: 'TFT',
+        btnPlayVlc: 'TFT',
+      );
+
+      final res = await launcher.launch(
+        target: ExternalPlayerTarget.vlc,
+        link: link,
+        cdn: cdn,
+        subtitleUrl: 'https://subs.example.org/fa.srt',
+        mediaTitle: 'Test Movie',
+      );
+
+      expect(launchedExe, '/usr/bin/vlc');
+      expect(
+        res.resolvedStreamUrl,
+        'https://cdn.delfan.ir/dl/movies/film.mkv?token=1&s=vcp',
+      );
+      expect(res.subtitleTempPath, isNotNull);
+      expect(File(res.subtitleTempPath!).existsSync(), isTrue);
+      expect(
+        launchedArgs,
+        equals(<String>[
+          '--meta-title=Test Movie',
+          '--sub-file=${res.subtitleTempPath}',
+          '--',
+          'https://cdn.delfan.ir/dl/movies/film.mkv?token=1&s=vcp',
+        ]),
+      );
+    });
+
+    test('VLC falls back to mpp mode when BtnPlayVlc is empty', () async {
+      final launcher = ExternalPlayerLauncher(
+        executableResolver: (_) => '/usr/bin/vlc',
+        processStarter: (_, _) async {},
+      );
+
+      const link = MediaLink(
+        id: '11',
+        name: '720p',
+        link: 'http://old.mirror/movies/film720.mkv',
+        end: '?token=2',
+        btnPlayOnline: 'TFT',
+        btnPlayVlc: '',
+      );
+
+      final res = await launcher.launch(
+        target: ExternalPlayerTarget.vlc,
+        link: link,
+        cdn: cdn,
+      );
+
+      expect(
+        res.resolvedStreamUrl,
+        'https://cdn.delfan.ir/dl/movies/film720.mkv?token=2&s=mpp',
+      );
+    });
+
+    test('enforces VIP and disabled link checks and rejects non-HTTP schemes', () async {
+      final launcher = ExternalPlayerLauncher(
+        executableResolver: (_) => '/usr/bin/mpv',
+        processStarter: (_, _) async {},
+      );
+
+      const vipLink = MediaLink(
+        id: '12',
+        name: '1080p VIP',
+        link: 'http://old.mirror/movies/vip.mkv',
+        btnPlayOnline: 'TTT',
+      );
+      expect(
+        () => launcher.launch(
+          target: ExternalPlayerTarget.mpv,
+          link: vipLink,
+          cdn: cdn,
+          isLoggedIn: true,
+          isVip: false,
+        ),
+        throwsA(isA<VipRequiredException>()),
+      );
+
+      const badSchemeLink = MediaLink(
+        id: '13',
+        name: 'Bad Scheme',
+        link: 'file:///etc/passwd',
+        btnPlayOnline: 'TFF',
+      );
+      expect(
+        () => launcher.launch(
+          target: ExternalPlayerTarget.mpv,
+          link: badSchemeLink,
+          cdn: cdn,
+        ),
+        throwsA(isA<DelfanApiException>()),
+      );
+    });
+
+    test('rejects oversized subtitle downloads exceeding maxSubtitleBytes', () async {
+      final mockHttp = MockClient((_) async {
+        return http.Response(List<int>.filled(1024, 65).toString(), 200);
+      });
+
+      final launcher = ExternalPlayerLauncher(
+        httpClient: mockHttp,
+        subtitleTempRoot: tempDir,
+        maxSubtitleBytes: 64,
+        executableResolver: (_) => '/usr/bin/vlc',
+        processStarter: (_, _) async {},
+      );
+
+      const link = MediaLink(
+        id: '14',
+        name: '1080p',
+        link: 'https://cdn.delfan.ir/dl/movies/film.mkv',
+        btnPlayOnline: 'TFF',
+        btnPlayVlc: 'TFF',
+      );
+
+      expect(
+        () => launcher.launch(
+          target: ExternalPlayerTarget.vlc,
+          link: link,
+          cdn: cdn,
+          subtitleUrl: 'https://subs.example.org/huge.srt',
+        ),
+        throwsA(isA<DelfanApiException>()),
+      );
+    });
+
+    test('preserves .vtt subtitle extension and strips control chars from mediaTitle', () async {
+      List<String>? launchedArgs;
+      final mockHttp = MockClient((_) async {
+        return http.Response('WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHi\n', 200);
+      });
+
+      final launcher = ExternalPlayerLauncher(
+        httpClient: mockHttp,
+        subtitleTempRoot: tempDir,
+        executableResolver: (_) => '/usr/bin/vlc',
+        processStarter: (_, args) async {
+          launchedArgs = args;
+        },
+      );
+
+      const link = MediaLink(
+        id: '15',
+        name: '720p',
+        link: 'https://cdn.delfan.ir/dl/movies/film.mkv',
+        btnPlayOnline: 'TFF',
+        btnPlayVlc: 'TFF',
+      );
+
+      final res = await launcher.launch(
+        target: ExternalPlayerTarget.vlc,
+        link: link,
+        cdn: cdn,
+        subtitleUrl: 'https://subs.example.org/track.vtt?v=1',
+        mediaTitle: 'Bad\nTitle\x00Name',
+      );
+
+      expect(res.subtitleTempPath, endsWith('.vtt'));
+      expect(launchedArgs?.first, '--meta-title=Bad Title Name');
+    });
+
+    test('launches mpv with force-media-title and subtitle URL and launches custom player', () async {
+      String? launchedExe;
+      List<String>? launchedArgs;
+
+      final launcher = ExternalPlayerLauncher(
+        executableResolver: (name) =>
+            (name == 'mpv' || name == '/usr/bin/celluloid') ? name : null,
+        processStarter: (exe, args) async {
+          launchedExe = exe;
+          launchedArgs = args;
+        },
+      );
+
+      expect(launcher.resolveExecutable('/usr/bin/celluloid'), '/usr/bin/celluloid');
+      expect(launcher.resolveExecutable('/nonexistent/player'), isNull);
+
+      const link = MediaLink(
+        id: '16',
+        name: '1080p',
+        link: 'https://cdn.delfan.ir/dl/movies/film.mkv',
+        btnPlayOnline: 'TFF',
+      );
+
+      await launcher.launch(
+        target: ExternalPlayerTarget.mpv,
+        link: link,
+        cdn: cdn,
+        subtitleUrl: 'https://subs.example.org/fa.srt',
+        mediaTitle: 'Mpv\tTitle',
+      );
+      expect(launchedExe, 'mpv');
+      expect(launchedArgs, [
+        '--force-media-title=Mpv Title',
+        '--sub-file=https://subs.example.org/fa.srt',
+        '--',
+        'https://cdn.delfan.ir/dl/movies/film.mkv',
+      ]);
+
+      await launcher.launch(
+        target: ExternalPlayerTarget.custom,
+        link: link,
+        cdn: cdn,
+        customExecutablePath: '/usr/bin/celluloid',
+      );
+      expect(launchedExe, '/usr/bin/celluloid');
+      expect(launchedArgs, ['--', 'https://cdn.delfan.ir/dl/movies/film.mkv']);
+    });
+
+    test('buildExternalPlayerEnvironment restores original LD_LIBRARY_PATH and strips AppImage vars', () {
+      final restored = buildExternalPlayerEnvironment(<String, String>{
+        'PATH': '/usr/bin',
+        'LIBMPV_LIBRARY_PATH': '/tmp/.mount_Delfan/usr/lib/libmpv.so.1',
+        'DELFAN_ORIG_LD_LIBRARY_PATH': '/custom/lib',
+        'DELFAN_APPDIR': '/tmp/.mount_Delfan',
+        'LD_LIBRARY_PATH': '/tmp/.mount_Delfan/usr/lib:/custom/lib',
+      });
+      expect(restored.containsKey('LIBMPV_LIBRARY_PATH'), isFalse);
+      expect(restored.containsKey('DELFAN_ORIG_LD_LIBRARY_PATH'), isFalse);
+      expect(restored.containsKey('DELFAN_APPDIR'), isFalse);
+      expect(restored['LD_LIBRARY_PATH'], '/custom/lib');
+
+      final unsetOrig = buildExternalPlayerEnvironment(<String, String>{
+        'DELFAN_ORIG_LD_LIBRARY_PATH': '__UNSET__',
+        'LD_LIBRARY_PATH': '/tmp/.mount_Delfan/usr/lib',
+      });
+      expect(unsetOrig.containsKey('LD_LIBRARY_PATH'), isFalse);
+
+      final filteredAppDir = buildExternalPlayerEnvironment(<String, String>{
+        'APPDIR': '/tmp/.mount_Delfan',
+        'LD_LIBRARY_PATH': '/tmp/.mount_Delfan/usr/lib:/usr/local/lib',
+      });
+      expect(filteredAppDir['LD_LIBRARY_PATH'], '/usr/local/lib');
+    });
+  });
+}

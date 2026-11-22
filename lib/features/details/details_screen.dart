@@ -1,0 +1,580 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/api/models/media_details.dart';
+import '../../core/api/models/media_item.dart';
+import '../../core/player/external_player_interface.dart';
+import '../../core/theme/delfan_theme.dart';
+import '../shell/app_state_controller.dart';
+import '../shell/widgets/media_poster_card.dart';
+
+class DetailsScreen extends StatelessWidget {
+  const DetailsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = context.watch<AppStateController>();
+    final strings = controller.strings;
+    final details = controller.activeDetails;
+
+    if (controller.isLoadingDetails && details == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (details == null) {
+      return const SizedBox.shrink();
+    }
+
+    final links = controller.currentDetailsLinks;
+    final selectedLink = controller.currentSelectedLink;
+    final subtitles = controller.currentAvailableSubtitles;
+    final clampedSeasonIdx = details.seasons.isEmpty
+        ? 0
+        : controller.selectedSeasonIndex.clamp(0, details.seasons.length - 1);
+    final defaultPlayer = controller.config.defaultPlayer;
+
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        if (controller.isLoadingDetails) ...[
+          const LinearProgressIndicator(minHeight: 2),
+          const SizedBox(height: 12),
+        ],
+        Row(
+          children: [
+            OutlinedButton.icon(
+              key: const ValueKey('details_back_btn'),
+              onPressed: controller.closeDetails,
+              icon: const Icon(Icons.arrow_back_rounded, size: 18),
+              label: Text(strings.back),
+            ),
+            const Spacer(),
+            IconButton.filledTonal(
+              key: const ValueKey('details_fav_btn'),
+              onPressed: () => controller.toggleFavoriteFor(
+                MediaItem(
+                  videoId: details.videoId,
+                  title: details.title,
+                  year: details.year,
+                  imdb: details.imdb,
+                  thumbnailUrl: details.thumbnailUrl,
+                  isMovie: details.isMovie,
+                ),
+              ),
+              icon: Icon(
+                details.isFavorite
+                    ? Icons.favorite_rounded
+                    : Icons.favorite_border_rounded,
+                color: details.isFavorite
+                    ? DelfanColors.accentCrimson
+                    : Colors.white,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: DelfanColors.card,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: DelfanColors.border),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _DetailsPoster(
+                url: details.thumbnailUrl,
+                title: details.title,
+              ),
+              const SizedBox(width: 24),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      details.title,
+                      style: const TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (details.imdb.isNotEmpty)
+                          _BadgePill(
+                            text: 'IMDb ${details.imdb}',
+                            color: DelfanColors.accentAmber,
+                          ),
+                        if (details.year.isNotEmpty)
+                          _BadgePill(
+                            text: details.year,
+                            color: DelfanColors.textSecondary,
+                          ),
+                        if (details.genre.isNotEmpty)
+                          _BadgePill(
+                            text: details.genre,
+                            color: DelfanColors.textSecondary,
+                          ),
+                        if (details.country.isNotEmpty)
+                          _BadgePill(
+                            text: details.country,
+                            color: DelfanColors.textSecondary,
+                          ),
+                        if (details.stateSerie.isNotEmpty)
+                          _BadgePill(
+                            text: details.stateSerie,
+                            color: DelfanColors.success,
+                          ),
+                      ],
+                    ),
+                    if (details.description.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      Text(
+                        details.description,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          height: 1.55,
+                          color: DelfanColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 20),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        FilledButton.icon(
+                          key: const ValueKey('details_play_default_btn'),
+                          onPressed: selectedLink == null
+                              ? null
+                              : () => controller.playWithDefaultPlayer(),
+                          icon: const Icon(Icons.play_arrow_rounded),
+                          label: Text(strings.playDefaultLabel(defaultPlayer)),
+                        ),
+                        if (defaultPlayer != 'builtin')
+                          OutlinedButton.icon(
+                            key: const ValueKey('details_play_builtin_btn'),
+                            onPressed: selectedLink == null
+                                ? null
+                                : () => controller.startBuiltinPlayback(),
+                            icon: const Icon(
+                              Icons.smart_display_outlined,
+                              size: 18,
+                            ),
+                            label: Text(strings.playBuiltin),
+                          ),
+                        OutlinedButton.icon(
+                          key: const ValueKey('details_play_vlc_btn'),
+                          onPressed: selectedLink == null
+                              ? null
+                              : () => controller.launchInExternalPlayer(
+                                  ExternalPlayerTarget.vlc,
+                                ),
+                          icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                          label: Text(strings.openInVlc),
+                        ),
+                        OutlinedButton.icon(
+                          key: const ValueKey('details_play_mpv_btn'),
+                          onPressed: selectedLink == null
+                              ? null
+                              : () => controller.launchInExternalPlayer(
+                                  ExternalPlayerTarget.mpv,
+                                ),
+                          icon: const Icon(Icons.terminal_rounded, size: 18),
+                          label: Text(strings.openInMpv),
+                        ),
+                        if (controller.config.customPlayerPath
+                            .trim()
+                            .isNotEmpty)
+                          OutlinedButton.icon(
+                            key: const ValueKey('details_play_custom_btn'),
+                            onPressed: selectedLink == null
+                                ? null
+                                : () => controller.launchInExternalPlayer(
+                                    ExternalPlayerTarget.custom,
+                                  ),
+                            icon: const Icon(
+                              Icons.smart_display_rounded,
+                              size: 18,
+                            ),
+                            label: Text(strings.openInCustom),
+                          ),
+                        if (details.trailerUrl.trim().isNotEmpty)
+                          TextButton.icon(
+                            key: const ValueKey('details_trailer_btn'),
+                            onPressed: controller.startTrailerPlayback,
+                            icon: const Icon(Icons.movie_creation_outlined),
+                            label: Text(strings.watchTrailer),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        if (!details.isMovie && details.seasons.isNotEmpty) ...[
+          Text(
+            strings.seasonsLabel,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (var i = 0; i < details.seasons.length; i++)
+                ChoiceChip(
+                  key: ValueKey('season_chip_$i'),
+                  label: Text(
+                    details.seasons[i].sessionTitle.isNotEmpty
+                        ? details.seasons[i].sessionTitle
+                        : '${strings.seasonsLabel} ${i + 1}',
+                  ),
+                  selected: i == clampedSeasonIdx,
+                  onSelected: (_) => controller.selectSeason(i),
+                ),
+            ],
+          ),
+          const SizedBox(height: 20),
+        ],
+        Row(
+          children: [
+            Text(
+              strings.qualitiesEpisodesLabel,
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+            ),
+            const Spacer(),
+            if (subtitles.isNotEmpty)
+              DropdownButton<String>(
+                key: const ValueKey('details_subtitle_dropdown'),
+                value: subtitles.any(
+                      (s) => s.link == controller.selectedSubtitleUrl,
+                    )
+                    ? controller.selectedSubtitleUrl
+                    : '',
+                items: [
+                  DropdownMenuItem(
+                    value: '',
+                    child: Text(strings.noSubtitle),
+                  ),
+                  for (final sub in subtitles)
+                    DropdownMenuItem(
+                      value: sub.link,
+                      child: Text(sub.title),
+                    ),
+                ],
+                onChanged: (val) => controller.selectSubtitle(val ?? ''),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (links.isEmpty)
+          Text(
+            strings.noResults,
+            style: const TextStyle(color: DelfanColors.textSecondary),
+          )
+        else
+          Column(
+            children: [
+              for (final link in links)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: _LinkRowTile(
+                    link: link,
+                    isSelected: selectedLink?.id == link.id,
+                    isWatched: controller.isLinkWatched(
+                      details.videoId,
+                      link.id,
+                    ),
+                    onSelect: () => controller.selectLink(link.id),
+                    onPlay: () =>
+                        controller.playWithDefaultPlayer(linkOverride: link),
+                  ),
+                ),
+            ],
+          ),
+        if (details.casts.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          Text(
+            strings.castLabel,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 136,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: details.casts.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 12),
+              itemBuilder: (context, index) {
+                final actor = details.casts[index];
+                return SizedBox(
+                  width: 96,
+                  child: Column(
+                    children: [
+                      ClipOval(
+                        child: actor.picUrl.trim().isNotEmpty
+                            ? Image.network(
+                                actor.picUrl,
+                                width: 68,
+                                height: 68,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) =>
+                                    _CastAvatarFallback(name: actor.name),
+                              )
+                            : _CastAvatarFallback(name: actor.name),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        actor.name,
+                        maxLines: 2,
+                        textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (actor.actionUser.isNotEmpty)
+                        Text(
+                          actor.actionUser,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: DelfanColors.textMuted,
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+        if (details.relatedMovies.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          Text(
+            strings.relatedTitles,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 250,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: details.relatedMovies.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 12),
+              itemBuilder: (context, index) {
+                final item = details.relatedMovies[index];
+                return MediaPosterCard(
+                  item: item,
+                  isFavorite: controller.isFavorite(item.videoId),
+                  onTap: () => controller.openDetails(item.videoId),
+                  onToggleFavorite: () => controller.toggleFavoriteFor(item),
+                );
+              },
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _DetailsPoster extends StatelessWidget {
+  const _DetailsPoster({required this.url, required this.title});
+
+  final String url;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget fallback() => Container(
+      width: 156,
+      height: 230,
+      decoration: BoxDecoration(
+        color: DelfanColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: DelfanColors.border),
+      ),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(
+            Icons.movie_filter_rounded,
+            size: 36,
+            color: DelfanColors.textMuted,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            title,
+            maxLines: 3,
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 12,
+              color: DelfanColors.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (url.trim().isEmpty) {
+      return fallback();
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: Image.network(
+        url,
+        width: 156,
+        height: 230,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => fallback(),
+      ),
+    );
+  }
+}
+
+class _CastAvatarFallback extends StatelessWidget {
+  const _CastAvatarFallback({required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 68,
+      height: 68,
+      color: DelfanColors.cardElevated,
+      alignment: Alignment.center,
+      child: const Icon(
+        Icons.person_rounded,
+        size: 32,
+        color: DelfanColors.textMuted,
+      ),
+    );
+  }
+}
+
+class _BadgePill extends StatelessWidget {
+  const _BadgePill({
+    required this.text,
+    required this.color,
+  });
+
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: color,
+        ),
+      ),
+    );
+  }
+}
+
+class _LinkRowTile extends StatelessWidget {
+  const _LinkRowTile({
+    required this.link,
+    required this.isSelected,
+    required this.isWatched,
+    required this.onSelect,
+    required this.onPlay,
+  });
+
+  final MediaLink link;
+  final bool isSelected;
+  final bool isWatched;
+  final VoidCallback onSelect;
+  final VoidCallback onPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.read<AppStateController>().strings;
+    final isDisabled = link.isOnlineDisabled;
+    final isVip = link.isOnlineVip;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: isSelected ? DelfanColors.cardElevated : DelfanColors.card,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: isSelected ? DelfanColors.accentAmber : DelfanColors.border,
+          width: isSelected ? 1.5 : 1.0,
+        ),
+      ),
+      child: ListTile(
+        key: ValueKey('link_tile_${link.id}'),
+        onTap: onSelect,
+        title: Text(
+          link.name.isNotEmpty ? link.name : link.id,
+          style: TextStyle(
+            fontWeight: FontWeight.w600,
+            color: isDisabled
+                ? DelfanColors.textMuted
+                : DelfanColors.textPrimary,
+          ),
+        ),
+        subtitle: link.videoSize.isNotEmpty
+            ? Text(
+                link.videoSize,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: DelfanColors.textSecondary,
+                ),
+              )
+            : null,
+        trailing: Wrap(
+          spacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (isWatched)
+              _BadgePill(
+                text: strings.watchedTag,
+                color: DelfanColors.success,
+              ),
+            if (isVip)
+              _BadgePill(
+                text: strings.vipBadge,
+                color: DelfanColors.accentAmber,
+              ),
+            if (isDisabled)
+              _BadgePill(
+                text: strings.disabledTag,
+                color: DelfanColors.danger,
+              ),
+            IconButton(
+              onPressed: isDisabled ? null : onPlay,
+              icon: const Icon(Icons.play_circle_fill_rounded),
+              color: DelfanColors.accentAmber,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
