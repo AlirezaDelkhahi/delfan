@@ -6,9 +6,10 @@ import '../api/protocol.dart';
 
 typedef StreamUrlResolver = Future<String> Function(String rawUrl);
 
-const String streamPlayerUserAgent =
-    'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 '
-    '(KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';
+// Delfan's `play.php` rejects browser User-Agent strings (`Mozilla/` / `Chrome/`)
+// with an HTTP 200 HTML paywall page instead of a 302 redirect, so both the
+// redirect resolver and libmpv must send a native media-player User-Agent.
+const String streamPlayerUserAgent = 'ExoPlayerLib/2.19.1';
 
 const Set<int> _redirectStatusCodes = <int>{301, 302, 303, 307, 308};
 
