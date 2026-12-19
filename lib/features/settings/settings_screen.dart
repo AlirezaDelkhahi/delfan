@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -370,7 +372,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           controller: _customPathCtrl,
                           decoration: InputDecoration(
                             labelText: strings.customPlayerPathLabel,
-                            hintText: '/usr/bin/celluloid',
+                            hintText: Platform.isWindows
+                                ? r'C:\Program Files\VideoLAN\VLC\vlc.exe'
+                                : '/usr/bin/celluloid',
                           ),
                           onChanged: _onCustomPathChanged,
                           onSubmitted: (_) => _saveCustomPlayer(),

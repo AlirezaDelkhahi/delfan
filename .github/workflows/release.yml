@@ -1,4 +1,4 @@
-name: Release Linux & Android Packages
+name: Release Linux, Windows & Android Packages
 
 on:
   push:
@@ -265,8 +265,94 @@ jobs:
           path: android-release-assets/*
           if-no-files-found: error
 
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter 3.38.5
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.38.5'
+          channel: 'stable'
+          cache: true
+
+      - name: Resolve release version
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          set -euo pipefail
+          source packaging/lib-bundle.sh
+          raw_ver=""
+          if [[ -n "${INPUT_VERSION}" ]]; then
+            raw_ver="${INPUT_VERSION}"
+          elif [[ "${REF_TYPE}" == "tag" ]]; then
+            raw_ver="${REF_NAME}"
+          fi
+          version="$(delfan_read_version "${PWD}" "${raw_ver}")"
+          echo "VERSION=${version}" >> "${GITHUB_ENV}"
+
+      - name: Build and package Windows x64 portable zip
+        shell: pwsh
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          flutter config --enable-windows-desktop
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          flutter pub get
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $built = $false
+          for ($attempt = 1; $attempt -le 2; $attempt++) {
+            flutter build windows --release --build-name="$env:VERSION" --build-number="$env:BUILD_NUMBER"
+            if ($LASTEXITCODE -eq 0) {
+              $built = $true
+              break
+            }
+            if ($attempt -lt 2) {
+              Write-Host "Windows build failed (attempt $attempt/2); retrying in 20s..."
+              Start-Sleep -Seconds 20
+              flutter pub get
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
+          }
+          if (-not $built) {
+            throw "flutter build windows failed after 2 attempts."
+          }
+
+          $releaseDir = "build\windows\x64\runner\Release"
+          if (-not (Test-Path "$releaseDir\delfan.exe")) {
+            throw "Expected executable missing: $releaseDir\delfan.exe"
+          }
+          if (-not (Test-Path "$releaseDir\libmpv-2.dll")) {
+            throw "Expected libmpv runtime missing: $releaseDir\libmpv-2.dll"
+          }
+
+          $packageName = "delfan-$env:VERSION-windows-x64"
+          $stageDir = "staging\$packageName"
+          $outDir = "windows-release-assets"
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "staging", $outDir
+          New-Item -ItemType Directory -Force -Path $stageDir, $outDir | Out-Null
+          Copy-Item -Recurse -Force "$releaseDir\*" $stageDir
+          Compress-Archive -Path $stageDir -DestinationPath "$outDir\$packageName.zip" -Force
+
+      - name: Upload Windows release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release-assets
+          path: windows-release-assets/*
+          if-no-files-found: error
+
   publish-release:
-    needs: [build-linux, build-android]
+    needs: [build-linux, build-android, build-windows]
     runs-on: ubuntu-latest
 
     steps:
@@ -282,6 +368,12 @@ jobs:
           name: android-release-assets
           path: release-assets
 
+      - name: Download Windows release assets
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-release-assets
+          path: release-assets
+
       - name: Generate unified SHA256SUMS.txt
         run: |
           python3 - "${{ needs.build-linux.outputs.version }}" <<'PY'
@@ -295,6 +387,7 @@ jobs:
               "Delfan-Linux-x86_64.AppImage",
               f"delfan-linux_{version}_amd64.deb",
               f"delfan-linux-{version}-linux-x64.tar.gz",
+              f"delfan-{version}-windows-x64.zip",
               f"delfan-{version}-android-arm64-v8a.apk",
               f"delfan-{version}-android-armeabi-v7a.apk",
               f"delfan-{version}-android-universal.apk",
@@ -404,8 +497,8 @@ jobs:
           fi
 
   notify-failure:
-    needs: [build-linux, build-android, publish-release]
-    if: always() && (needs.build-linux.result == 'failure' || needs.build-android.result == 'failure' || needs.publish-release.result == 'failure')
+    needs: [build-linux, build-android, build-windows, publish-release]
+    if: always() && (needs.build-linux.result == 'failure' || needs.build-android.result == 'failure' || needs.build-windows.result == 'failure' || needs.publish-release.result == 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
@@ -421,6 +514,7 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           LINUX_RESULT: ${{ needs.build-linux.result }}
           ANDROID_RESULT: ${{ needs.build-android.result }}
+          WINDOWS_RESULT: ${{ needs.build-windows.result }}
           PUBLISH_RESULT: ${{ needs.publish-release.result }}
         run: |
           set -euo pipefail
@@ -432,8 +526,8 @@ jobs:
           fi
 
           RUN_URL="https://github.com/${REPO}/actions/runs/${RUN_ID}"
-          MSG="$(printf 'Delfan release workflow failed for %s\n- build-linux: %s\n- build-android: %s\n- publish-release: %s\n%s' \
-            "${REF_NAME}" "${LINUX_RESULT}" "${ANDROID_RESULT}" "${PUBLISH_RESULT}" "${RUN_URL}")"
+          MSG="$(printf 'Delfan release workflow failed for %s\n- build-linux: %s\n- build-android: %s\n- build-windows: %s\n- publish-release: %s\n%s' \
+            "${REF_NAME}" "${LINUX_RESULT}" "${ANDROID_RESULT}" "${WINDOWS_RESULT}" "${PUBLISH_RESULT}" "${RUN_URL}")"
 
           RESP_FILE="$(mktemp)"
           trap 'rm -f "${RESP_FILE}"' EXIT

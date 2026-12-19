@@ -8,10 +8,14 @@ import 'history_store.dart';
 
 Future<({String configPath, String historyPath})> resolveStoragePaths({
   bool? isMobileOverride,
+  bool? useAppSupportOverride,
   Future<Directory> Function()? supportDirProvider,
 }) async {
-  final isMobile = isMobileOverride ?? (Platform.isAndroid || Platform.isIOS);
-  if (isMobile) {
+  final useAppSupport =
+      useAppSupportOverride ??
+      isMobileOverride ??
+      (Platform.isAndroid || Platform.isIOS || Platform.isWindows);
+  if (useAppSupport) {
     final dir = await (supportDirProvider ?? getApplicationSupportDirectory)();
     return (
       configPath: p.join(dir.path, 'config.json'),

@@ -57,38 +57,122 @@ Future<void> defaultLaunchAndroidVlc({
   }
 }
 
-String? defaultResolveExecutable(String executableName) {
-  final clean = executableName.trim();
-  if (clean.isEmpty) {
-    return null;
-  }
-  if (clean.contains(p.separator) || p.isAbsolute(clean)) {
-    final f = File(clean);
-    if (!f.existsSync()) {
-      return null;
-    }
-    if (Platform.isLinux || Platform.isMacOS) {
-      final mode = f.statSync().mode;
-      if ((mode & 0x49) == 0) {
-        return null;
-      }
-    }
-    return f.path;
-  }
+const Set<String> _windowsExecutableExtensions = <String>{
+  '.exe',
+  '.com',
+};
 
-  final pathEnv = Platform.environment['PATH'] ?? '';
-  for (final dir in pathEnv.split(Platform.isWindows ? ';' : ':')) {
-    if (dir.trim().isEmpty) continue;
-    final candidate = File(p.join(dir, clean));
-    if (candidate.existsSync()) {
-      if (Platform.isLinux || Platform.isMacOS) {
-        final mode = candidate.statSync().mode;
-        if ((mode & 0x49) == 0) continue;
-      }
-      return candidate.path;
+String? _lookupEnvCaseInsensitive(Map<String, String> env, String key) {
+  final target = key.toLowerCase();
+  for (final entry in env.entries) {
+    if (entry.key.toLowerCase() == target) {
+      return entry.value;
     }
   }
   return null;
+}
+
+String? _stripSurroundingQuotes(String value) {
+  var result = value.trim();
+  if (result.length >= 2 && result.startsWith('"') && result.endsWith('"')) {
+    result = result.substring(1, result.length - 1).trim();
+  }
+  return result.isEmpty ? null : result;
+}
+
+String? resolveExecutableForPlatform(
+  String executableName, {
+  required bool isWindows,
+  required Map<String, String> environment,
+}) {
+  final clean = isWindows ? _stripSurroundingQuotes(executableName) : executableName.trim();
+  if (clean == null || clean.isEmpty) {
+    return null;
+  }
+
+  final checkPosixMode = !isWindows && (Platform.isLinux || Platform.isMacOS);
+  bool isRunnableFile(File f) {
+    if (!f.existsSync()) {
+      return false;
+    }
+    if (checkPosixMode) {
+      final mode = f.statSync().mode;
+      if ((mode & 0x49) == 0) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  if (clean.contains('/') || clean.contains(r'\') || p.isAbsolute(clean)) {
+    final f = File(clean);
+    return isRunnableFile(f) ? f.path : null;
+  }
+
+  final candidates = <String>[
+    if (isWindows &&
+        !_windowsExecutableExtensions.contains(p.extension(clean).toLowerCase()))
+      ...<String>['$clean.exe', '$clean.com', clean]
+    else
+      clean,
+  ];
+
+  final pathEnv =
+      (isWindows ? _lookupEnvCaseInsensitive(environment, 'PATH') : environment['PATH']) ??
+      '';
+  final delimiter = isWindows ? ';' : ':';
+  for (final rawDir in pathEnv.split(delimiter)) {
+    final dir = _stripSurroundingQuotes(rawDir);
+    if (dir == null) continue;
+    for (final name in candidates) {
+      final candidate = File(p.join(dir, name));
+      if (isRunnableFile(candidate)) {
+        return candidate.path;
+      }
+    }
+  }
+
+  if (isWindows) {
+    final lowerName = clean.toLowerCase();
+    final progFiles =
+        _lookupEnvCaseInsensitive(environment, 'ProgramFiles') ??
+        r'C:\Program Files';
+    final progFilesX86 =
+        _lookupEnvCaseInsensitive(environment, 'ProgramFiles(x86)') ??
+        r'C:\Program Files (x86)';
+    final localAppData = _lookupEnvCaseInsensitive(environment, 'LOCALAPPDATA');
+    final userProfile = _lookupEnvCaseInsensitive(environment, 'USERPROFILE');
+
+    final fallbacks = <String>[
+      if (lowerName == 'vlc' || lowerName == 'vlc.exe') ...<String>[
+        p.joinAll(<String>[progFiles, 'VideoLAN', 'VLC', 'vlc.exe']),
+        p.joinAll(<String>[progFilesX86, 'VideoLAN', 'VLC', 'vlc.exe']),
+      ] else if (lowerName == 'mpv' || lowerName == 'mpv.exe') ...<String>[
+        if (localAppData != null && localAppData.trim().isNotEmpty)
+          p.joinAll(<String>[localAppData, 'Programs', 'mpv', 'mpv.exe']),
+        p.joinAll(<String>[progFiles, 'mpv', 'mpv.exe']),
+        if (userProfile != null && userProfile.trim().isNotEmpty)
+          p.joinAll(<String>[userProfile, 'scoop', 'shims', 'mpv.exe']),
+      ],
+    ];
+
+    for (final path in fallbacks) {
+      final candidate = File(path);
+      if (candidate.existsSync()) {
+        return candidate.path;
+      }
+    }
+  }
+
+  return null;
+}
+
+String? defaultResolveExecutable(String executableName) {
+  return resolveExecutableForPlatform(
+    executableName,
+    isWindows: Platform.isWindows,
+    environment: Platform.environment,
+  );
 }
 
 Map<String, String> buildExternalPlayerEnvironment(
@@ -128,6 +212,16 @@ Future<void> defaultStartDetachedProcess(
   String executable,
   List<String> arguments,
 ) async {
+  if (Platform.isWindows) {
+    await Process.start(
+      executable,
+      arguments,
+      runInShell: false,
+      mode: ProcessStartMode.detached,
+      includeParentEnvironment: true,
+    );
+    return;
+  }
   await Process.start(
     executable,
     arguments,

@@ -221,7 +221,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       controller = VideoController(
         player,
         configuration: VideoControllerConfiguration(
-          hwdec: Platform.isLinux ? 'auto-safe' : null,
+          hwdec: (Platform.isLinux || Platform.isWindows) ? 'auto-safe' : null,
         ),
       );
     } else {

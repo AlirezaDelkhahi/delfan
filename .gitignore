@@ -19,10 +19,12 @@ __pycache__/
 .flutter-plugins-dependencies
 build/
 linux/flutter/ephemeral/
+windows/flutter/ephemeral/
 
 # Build & Packaging Artifacts
 dist/
 release-assets/
+windows-release-assets/
 *.AppImage
 *.deb
 *.tar.gz

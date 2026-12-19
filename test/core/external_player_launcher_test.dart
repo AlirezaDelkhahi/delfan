@@ -8,6 +8,7 @@ import 'package:delfan_linux/core/player/external_player_launcher.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:path/path.dart' as p;
 
 void main() {
   group('ExternalPlayerLauncher', () {
@@ -373,6 +374,83 @@ void main() {
           customExecutablePath: '/usr/bin/mpv',
         ),
         throwsA(isA<DelfanException>()),
+      );
+    });
+
+    test('resolveExecutableForPlatform finds Windows .exe on quoted PATH and default VLC/mpv dirs', () {
+      final pathDir = Directory(p.join(tempDir.path, 'bin with space'))
+        ..createSync(recursive: true);
+      final customExe = File(p.join(pathDir.path, 'myplayer.exe'))
+        ..writeAsStringSync('stub');
+
+      final progFiles = Directory(p.join(tempDir.path, 'Program Files'))
+        ..createSync(recursive: true);
+      final vlcDir = Directory(p.join(progFiles.path, 'VideoLAN', 'VLC'))
+        ..createSync(recursive: true);
+      final vlcExe = File(p.join(vlcDir.path, 'vlc.exe'))
+        ..writeAsStringSync('stub');
+
+      final localAppData = Directory(p.join(tempDir.path, 'LocalAppData'))
+        ..createSync(recursive: true);
+      final mpvDir = Directory(p.join(localAppData.path, 'Programs', 'mpv'))
+        ..createSync(recursive: true);
+      final mpvExe = File(p.join(mpvDir.path, 'mpv.exe'))
+        ..writeAsStringSync('stub');
+
+      final env = <String, String>{
+        'Path': '"${pathDir.path}";${p.join(tempDir.path, 'missing')}',
+        'ProgramFiles': progFiles.path,
+        'LOCALAPPDATA': localAppData.path,
+      };
+
+      expect(
+        resolveExecutableForPlatform(
+          'myplayer',
+          isWindows: true,
+          environment: env,
+        ),
+        customExe.path,
+      );
+      expect(
+        resolveExecutableForPlatform(
+          'vlc',
+          isWindows: true,
+          environment: env,
+        ),
+        vlcExe.path,
+      );
+      expect(
+        resolveExecutableForPlatform(
+          'mpv',
+          isWindows: true,
+          environment: env,
+        ),
+        mpvExe.path,
+      );
+      expect(
+        resolveExecutableForPlatform(
+          '"${customExe.path}"',
+          isWindows: true,
+          environment: env,
+        ),
+        customExe.path,
+      );
+      File(p.join(pathDir.path, 'batchonly.cmd')).writeAsStringSync('stub');
+      expect(
+        resolveExecutableForPlatform(
+          'batchonly',
+          isWindows: true,
+          environment: env,
+        ),
+        isNull,
+      );
+      expect(
+        resolveExecutableForPlatform(
+          'nonexistent-player',
+          isWindows: true,
+          environment: env,
+        ),
+        isNull,
       );
     });
   });

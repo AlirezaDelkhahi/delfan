@@ -87,5 +87,27 @@ void main() {
       );
       expect(subDir?.path, p.join(tmpDir.path, 'delfan-subs'));
     });
+
+    test('useAppSupportOverride routes Windows/app-support paths independently of mobile', () async {
+      final tmpDir = Directory('/tmp/delfan_win_support_test');
+      final winPaths = await resolveStoragePaths(
+        useAppSupportOverride: true,
+        supportDirProvider: () async => tmpDir,
+      );
+      expect(winPaths.configPath, p.join(tmpDir.path, 'config.json'));
+      expect(winPaths.historyPath, p.join(tmpDir.path, 'history.json'));
+
+      var providerCalled = false;
+      final linuxPaths = await resolveStoragePaths(
+        useAppSupportOverride: false,
+        supportDirProvider: () async {
+          providerCalled = true;
+          return tmpDir;
+        },
+      );
+      expect(providerCalled, isFalse);
+      expect(linuxPaths.configPath, defaultConfigFilePath());
+      expect(linuxPaths.historyPath, defaultHistoryFilePath());
+    });
   });
 }

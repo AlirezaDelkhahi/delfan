@@ -1,6 +1,6 @@
 # Delfan
 
-Standalone multi-platform streaming client for Delfan (**Linux Desktop + Android Phone**), built with **Flutter (`3.38.5`)** and **`media_kit` (`libmpv`)**, with optional Linux **External Player (`VLC`, `mpv`, custom binary)** launching and **Docker / Ubuntu 22.04 LTS AppImage** cross-distro packaging alongside **Android `.apk`** releases.
+Standalone multi-platform streaming client for Delfan (**Linux Desktop + Windows Desktop + Android Phone**), built with **Flutter (`3.38.5`)** and **`media_kit` (`libmpv`)**, with optional **External Player (`VLC`, `mpv`, custom binary)** launching and automated **Linux AppImage/`.deb`/`.tar.gz`**, **Windows x64 portable `.zip`**, and **Android `.apk`** releases.
 
 ## Features
 
@@ -9,15 +9,15 @@ Standalone multi-platform streaming client for Delfan (**Linux Desktop + Android
   - **Movies & Series Catalogs:** Origin filters (`All`, `Foreign`, `Iranian`), audio/subtitle filters (`All`, `Dubbed`, `Subtitled`, `Original`), and infinite-scroll / paginated poster grids.
   - **Search & Advanced Filters:** Search by title/actor with media type, audio/subtitle track, genre, country, year range, minimum IMDb score, sort order, series status, and exact-title filters.
   - **Favorites:** Segmented Movie / Series tabs with paginated loading, optimistic favorite toggling, and full rollback on network failure.
-  - **Details & Episode Picker:** Poster display, IMDb/year/genre/country metadata, Cast & Crew strip, default-player CTA (`Built-in` or `VLC` on Android; `Built-in`, `VLC`, `mpv`, or custom executable on Linux), season tabs (bounds-clamped), quality/episode rows with `[VIP]`, `[Disabled]`, and `[Watched]` badges, merged subtitle selector, trailer playback, and related titles.
+  - **Details & Episode Picker:** Poster display, IMDb/year/genre/country metadata, Cast & Crew strip, default-player CTA (`Built-in` or `VLC` on Android; `Built-in`, `VLC`, `mpv`, or custom executable on Linux & Windows), season tabs (bounds-clamped), quality/episode rows with `[VIP]`, `[Disabled]`, and `[Watched]` badges, merged subtitle selector, trailer playback, and related titles.
 - **Built-in & External Playback:**
-  - **Embedded `media_kit` (`libmpv`) Player:** Hardware-accelerated playback on Linux desktop and Android phones, automatic redirect resolution for `play.php` mirror links, automatic embedded MKV soft-subtitle + external `.srt`/`.vtt`/`.ass` subtitle switching (`C` shortcut on desktop & subtitle menu) with RTL-aware `Vazirmatn` rendering, audio track selector, playback speed (`0.75x`–`2.0x`), desktop keyboard shortcuts (`Space`, `←`/`→`, `↑`/`↓`, `M`, `F`, `C`, `Esc`), mobile touch gestures (tap to toggle OSD, double-tap left/right to seek ±10s) and auto-landscape playback, native GTK fullscreen on Linux, immediate `[Watched]` marking when playback starts, and automatic 10-second + pause/exit resume position saving (with trailer isolation so trailers never overwrite episode progress).
-  - **External Player Launcher (Linux & Android VLC):** Launch streams directly in **VLC** on both Linux and Android (`org.videolan.vlc` intent with `FileProvider` external `.srt` subtitle sharing), or in **external `mpv`** / a **custom executable** on Linux desktop.
+  - **Embedded `media_kit` (`libmpv`) Player:** Hardware-accelerated playback on Linux desktop, Windows desktop, and Android phones, automatic redirect resolution for `play.php` mirror links, automatic embedded MKV soft-subtitle + external `.srt`/`.vtt`/`.ass` subtitle switching (`C` shortcut on desktop & subtitle menu) with RTL-aware `Vazirmatn` rendering, audio track selector, playback speed (`0.75x`–`2.0x`), desktop keyboard shortcuts (`Space`, `←`/`→`, `↑`/`↓`, `M`, `F`, `C`, `Esc`), mobile touch gestures (tap to toggle OSD, double-tap left/right to seek ±10s) and auto-landscape playback, native GTK fullscreen on Linux and Win32 fullscreen on Windows, immediate `[Watched]` marking when playback starts, and automatic 10-second + pause/exit resume position saving (with trailer isolation so trailers never overwrite episode progress).
+  - **External Player Launcher (Linux, Windows & Android VLC):** Launch streams directly in **VLC** on Linux, Windows, and Android (`org.videolan.vlc` intent with `FileProvider` external `.srt` subtitle sharing), or in **external `mpv`** / a **custom executable** on Linux and Windows desktop.
 - **Bilingual RTL / LTR Interface:** Instant live switch between **Persian (`فارسی`, RTL, `Vazirmatn`)** and **English (`LTR`, `Inter`)**, plus server-side catalog title language switching (`Fa` / `EN`).
 - **Session & Config Compatibility:**
-  - Atomic `0600` config persistence (`~/.config/delfan-linux/config.json` inside a `0700` directory on Linux, and app-private storage on Android) compatible with existing `android_id`, `user_name`, `token`, and `base_url` sessions.
+  - Atomic `0600` config persistence (`~/.config/delfan-linux/config.json` inside a `0700` directory on Linux, and app-private storage via `path_provider` on Windows & Android) compatible with existing `android_id`, `user_name`, `token`, and `base_url` sessions.
   - Automatic mirror fallback (`base_url` -> default mirror -> GitHub fallback list), `forse` (`TT`/`TF`) handling, serialized rotating-token queue (`q1`, `q2`, `an`, `s_n`), and VPN/proxy block banner (`allow != "T"`) with one-click retry.
-  - Watch progress and watched episode IDs persisted in `~/.config/delfan-linux/history.json` on Linux (and app-private storage on Android).
+  - Watch progress and watched episode IDs persisted in `~/.config/delfan-linux/history.json` on Linux (and app-private storage on Windows & Android).
 
 ---
 
@@ -145,11 +145,12 @@ docker compose --profile gui up app
 
 ### Automated GitHub Releases
 
-[`.github/workflows/release.yml`](.github/workflows/release.yml) runs parallel Linux (`ubuntu-22.04`) and Android (`ubuntu-24.04`) build jobs and publishes a unified release on every `v*` tag push (or `workflow_dispatch`):
+[`.github/workflows/release.yml`](.github/workflows/release.yml) runs parallel Linux (`ubuntu-22.04`), Windows (`windows-latest`), and Android (`ubuntu-24.04`) build jobs and publishes a unified release on every `v*` tag push (or `workflow_dispatch`):
 
 - **Linux Assets:** `Delfan-Linux-x86_64.AppImage`, `delfan-linux_<version>_amd64.deb`, `delfan-linux-<version>-linux-x64.tar.gz`, and checksum-pinned `PKGBUILD`
+- **Windows Asset:** `delfan-<version>-windows-x64.zip` (portable bundle containing `delfan.exe`, `libmpv-2.dll`, and ANGLE runtime DLLs)
 - **Android Assets:** `delfan-<version>-android-arm64-v8a.apk`, `delfan-<version>-android-armeabi-v7a.apk`, and `delfan-<version>-android-universal.apk`
-- **Checksums:** Unified `SHA256SUMS.txt` covering all Linux and Android binary release assets
+- **Checksums:** Unified `SHA256SUMS.txt` covering all Linux, Windows, and Android binary release assets
 
 ```bash
 git tag v1.0.0
@@ -185,6 +186,7 @@ When either secret is unset, the Telegram steps skip cleanly. The Android job al
 ├── pubspec.yaml                                    # Flutter dependencies & bundled Vazirmatn/Inter fonts
 ├── android/                                        # Android Gradle config, manifest, and launcher resources
 ├── linux/                                          # GTK3 Linux runner, CMake, LC_NUMERIC=C & fullscreen channel
+├── windows/                                        # Win32 Windows runner, icon, CMake & fullscreen channel
 ├── lib/
 │   ├── main.dart                                   # MediaKit initialization & dependency injection
 │   ├── app.dart                                    # Theme, locale, and RTL/LTR Directionality
@@ -213,7 +215,7 @@ When either secret is unset, the Telegram steps skip cleanly. The Android job al
 │   ├── Dockerfile.mock-api                         # Python 3.12-slim mock server container
 │   └── mock_api/server.py                          # Stateful mock Delfan API server (all 11 actions)
 ├── .github/workflows/
-│   └── release.yml                                 # Multi-platform CI release workflow (Linux & Android)
+│   └── release.yml                                 # Multi-platform CI release workflow (Linux, Windows & Android)
 ├── packaging/
 │   ├── lib-bundle.sh                               # Shared runtime library bundler & wrapper generator
 │   ├── build-appimage.sh                           # Portable x86_64 AppImage packager
