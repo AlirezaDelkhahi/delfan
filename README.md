@@ -167,6 +167,15 @@ To sign CI-built APKs with your release keystore, configure all four GitHub repo
 
 When any of these secrets are unset, the workflow falls back to debug signing so CI APK builds still succeed for testing.
 
+#### Optional Telegram Release Notifications
+
+To receive release notifications (with the `arm64-v8a` APK uploaded directly when ≤ 49 MiB, or a release/run link fallback) and build-failure alerts in Telegram, create a bot via `@BotFather` and configure these two GitHub repository secrets:
+
+- `TELEGRAM_BOT_TOKEN` — Bot token from `@BotFather`
+- `TELEGRAM_CHAT_ID` — Target chat ID, numeric user ID, or channel ID/handle (`@channelname` or `-100...`)
+
+When either secret is unset, the Telegram steps skip cleanly. The Android job also wraps APK builds in a 2-attempt retry to ride out transient Maven Central `429` rate limits and configures Gradle caching via `gradle/actions/setup-gradle@v4` (note: GitHub caches saved on tag refs are not shared across tags—run the workflow once via `workflow_dispatch` on `main` to warm a shared cache).
+
 ---
 
 ## Repository Structure

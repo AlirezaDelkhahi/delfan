@@ -168,6 +168,11 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
       - name: Set up Flutter 3.38.5
         uses: subosito/flutter-action@v2
         with:
@@ -217,15 +222,35 @@ jobs:
           fi
 
       - name: Build and collect Android APKs
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
         run: |
+          set -euo pipefail
+          run_with_retry() {
+            local max_attempts=2
+            local delay=20
+            local attempt=1
+            while true; do
+              if "$@"; then
+                return 0
+              fi
+              if (( attempt >= max_attempts )); then
+                return 1
+              fi
+              echo "Command failed (attempt ${attempt}/${max_attempts}); retrying in ${delay}s..."
+              sleep "${delay}"
+              attempt=$((attempt + 1))
+            done
+          }
+
           mkdir -p android-release-assets
           flutter pub get
-          flutter build apk --release --split-per-abi --build-name="${VERSION}" --build-number="${{ github.run_number }}"
+          run_with_retry flutter build apk --release --split-per-abi --build-name="${VERSION}" --build-number="${BUILD_NUMBER}"
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \
             "android-release-assets/delfan-${VERSION}-android-arm64-v8a.apk"
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk \
             "android-release-assets/delfan-${VERSION}-android-armeabi-v7a.apk"
-          flutter build apk --release --build-name="${VERSION}" --build-number="${{ github.run_number }}"
+          run_with_retry flutter build apk --release --build-name="${VERSION}" --build-number="${BUILD_NUMBER}"
           cp build/app/outputs/flutter-apk/app-release.apk \
             "android-release-assets/delfan-${VERSION}-android-universal.apk"
 
@@ -302,3 +327,123 @@ jobs:
         with:
           generate_release_notes: true
           files: release-assets/*
+
+      - name: Notify Telegram (optional)
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          VERSION: ${{ needs.build-linux.outputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          TOKEN="$(printf '%s' "${TELEGRAM_BOT_TOKEN}" | tr -d '[:space:]')"
+          CHAT_ID="$(printf '%s' "${TELEGRAM_CHAT_ID}" | tr -d '[:space:]')"
+          if [[ -z "${TOKEN}" || -z "${CHAT_ID}" ]]; then
+            echo "Telegram secrets not configured; skipping notification."
+            exit 0
+          fi
+
+          if [[ "${REF_TYPE}" == "tag" && "${REF_NAME}" == v* ]]; then
+            TITLE="Delfan v${VERSION} is ready!"
+            LINK="https://github.com/${REPO}/releases/tag/${REF_NAME}"
+          else
+            TITLE="Delfan ${VERSION} build finished!"
+            LINK="https://github.com/${REPO}/actions/runs/${RUN_ID}"
+          fi
+          CAPTION="$(printf '%s\n%s' "${TITLE}" "${LINK}")"
+
+          APK_PATH="release-assets/delfan-${VERSION}-android-arm64-v8a.apk"
+          MAX_BYTES=51380224
+          RESP_FILE="$(mktemp)"
+          trap 'rm -f "${RESP_FILE}"' EXIT
+
+          send_message() {
+            local text="$1"
+            local http_code
+            http_code="$(printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "${TOKEN}" | \
+              curl -s --connect-timeout 15 --max-time 30 -K - -o "${RESP_FILE}" -w '%{http_code}' \
+                --data-urlencode "chat_id=${CHAT_ID}" \
+                --data-urlencode "text=${text}" 2>/dev/null || true)"
+            http_code="${http_code:-000}"
+            if [[ "${http_code}" == "200" ]] && grep -q '"ok":true' "${RESP_FILE}"; then
+              echo "Telegram message sent (HTTP 200)."
+              return 0
+            fi
+            echo "Telegram sendMessage failed (HTTP ${http_code})."
+            return 1
+          }
+
+          if [[ -f "${APK_PATH}" ]]; then
+            APK_BYTES="$(stat -c%s "${APK_PATH}")"
+            APK_MB="$(awk -v b="${APK_BYTES}" 'BEGIN { printf "%.1f", b / 1048576 }')"
+            if (( APK_BYTES <= MAX_BYTES )); then
+              DOC_CODE="$(printf 'url = "https://api.telegram.org/bot%s/sendDocument"\n' "${TOKEN}" | \
+                curl -s --connect-timeout 15 --max-time 180 -K - -o "${RESP_FILE}" -w '%{http_code}' \
+                  --form-string "chat_id=${CHAT_ID}" \
+                  --form-string "caption=${CAPTION}" \
+                  -F "document=@${APK_PATH}" 2>/dev/null || true)"
+              DOC_CODE="${DOC_CODE:-000}"
+              if [[ "${DOC_CODE}" == "200" ]] && grep -q '"ok":true' "${RESP_FILE}"; then
+                echo "Telegram APK upload sent (${APK_MB} MiB, HTTP 200)."
+                exit 0
+              fi
+              echo "Telegram sendDocument failed (HTTP ${DOC_CODE}); falling back to message link."
+              FALLBACK_MSG="$(printf '%s\nAndroid arm64-v8a APK (%s MiB) could not be uploaded directly.\n%s' "${TITLE}" "${APK_MB}" "${LINK}")"
+              send_message "${FALLBACK_MSG}"
+            else
+              echo "APK (${APK_MB} MiB) exceeds Telegram 49 MiB limit; sending link only."
+              SIZE_MSG="$(printf '%s\nAndroid arm64-v8a APK is %s MiB (over Telegram Bot API limit). Download from:\n%s' "${TITLE}" "${APK_MB}" "${LINK}")"
+              send_message "${SIZE_MSG}"
+            fi
+          else
+            send_message "${CAPTION}"
+          fi
+
+  notify-failure:
+    needs: [build-linux, build-android, publish-release]
+    if: always() && (needs.build-linux.result == 'failure' || needs.build-android.result == 'failure' || needs.publish-release.result == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+
+    steps:
+      - name: Notify Telegram on failure (optional)
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          REF_NAME: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          LINUX_RESULT: ${{ needs.build-linux.result }}
+          ANDROID_RESULT: ${{ needs.build-android.result }}
+          PUBLISH_RESULT: ${{ needs.publish-release.result }}
+        run: |
+          set -euo pipefail
+          TOKEN="$(printf '%s' "${TELEGRAM_BOT_TOKEN}" | tr -d '[:space:]')"
+          CHAT_ID="$(printf '%s' "${TELEGRAM_CHAT_ID}" | tr -d '[:space:]')"
+          if [[ -z "${TOKEN}" || -z "${CHAT_ID}" ]]; then
+            echo "Telegram secrets not configured; skipping failure notification."
+            exit 0
+          fi
+
+          RUN_URL="https://github.com/${REPO}/actions/runs/${RUN_ID}"
+          MSG="$(printf 'Delfan release workflow failed for %s\n- build-linux: %s\n- build-android: %s\n- publish-release: %s\n%s' \
+            "${REF_NAME}" "${LINUX_RESULT}" "${ANDROID_RESULT}" "${PUBLISH_RESULT}" "${RUN_URL}")"
+
+          RESP_FILE="$(mktemp)"
+          trap 'rm -f "${RESP_FILE}"' EXIT
+          HTTP_CODE="$(printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "${TOKEN}" | \
+            curl -s --connect-timeout 15 --max-time 30 -K - -o "${RESP_FILE}" -w '%{http_code}' \
+              --data-urlencode "chat_id=${CHAT_ID}" \
+              --data-urlencode "text=${MSG}" 2>/dev/null || true)"
+          HTTP_CODE="${HTTP_CODE:-000}"
+          if [[ "${HTTP_CODE}" == "200" ]] && grep -q '"ok":true' "${RESP_FILE}"; then
+            echo "Telegram failure alert sent (HTTP 200)."
+          else
+            echo "Telegram failure alert failed (HTTP ${HTTP_CODE})."
+          fi
