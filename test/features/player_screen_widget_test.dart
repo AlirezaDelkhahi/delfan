@@ -61,6 +61,12 @@ class FakePlatformPlayer extends PlatformPlayer {
     }
   }
 
+  void emitLog(PlayerLog log) {
+    if (!logController.isClosed) {
+      logController.add(log);
+    }
+  }
+
   void emitTracks(Tracks tracks) {
     state = state.copyWith(tracks: tracks);
     if (!tracksController.isClosed) {
@@ -1227,6 +1233,238 @@ void main() {
       fakePlatform.emitPosition(const Duration(seconds: 2));
       await tester.pump();
       await tester.pump();
+      expect(find.byKey(const ValueKey('player_error_overlay')), findsNothing);
+
+      controller.closePlayer();
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'retries raw stream URL once on pre-resolved open failure and surfaces FFmpeg HTTP log detail on compact landscape',
+    (WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(844, 390));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final controller = AppStateController(
+        api: StubApi(
+          initialSession: const UserSession(loggedIn: true, steteAccount: 'T'),
+        ),
+        configStore: InMemoryConfigStore(),
+        historyStore: InMemoryHistoryStore(),
+        externalPlayer: StubExternalPlayer(),
+      );
+      controller.setActiveDetails(serieDetails);
+      controller.startBuiltinPlayback();
+
+      late FakePlatformPlayer fakePlatform;
+      var resolverCalls = 0;
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AppStateController>.value(
+          value: controller,
+          child: MaterialApp(
+            home: Scaffold(
+              body: Consumer<AppStateController>(
+                builder: (context, ctrl, _) {
+                  final pb = ctrl.activePlayback;
+                  if (pb == null) {
+                    return const SizedBox(key: ValueKey('host_unmounted'));
+                  }
+                  return PlayerScreen(
+                    session: pb,
+                    enableNativeEngine: false,
+                    isMobileOverride: true,
+                    streamUrlResolver: (raw) async {
+                      resolverCalls++;
+                      return 'http://jcloud.cihamrah.ir/token.mkv';
+                    },
+                    playerFactory: () {
+                      fakePlatform = FakePlatformPlayer();
+                      return Player(platformPlayer: fakePlatform);
+                    },
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      expect(resolverCalls, 1);
+      expect(fakePlatform.openUrls, ['http://jcloud.cihamrah.ir/token.mkv']);
+
+      // Opening the pre-resolved URL fails before playback starts -> automatic direct fallback.
+      fakePlatform.emitError(
+        'Failed to open http://jcloud.cihamrah.ir/token.mkv.',
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+
+      expect(resolverCalls, 1);
+      expect(fakePlatform.openUrls, [
+        'http://jcloud.cihamrah.ir/token.mkv',
+        'https://cdn.test/ep1.mkv',
+      ]);
+      expect(find.byKey(const ValueKey('player_error_overlay')), findsNothing);
+
+      // Direct fallback fails too -> shows error overlay with appended FFmpeg HTTP detail, no loop.
+      fakePlatform.emitLog(
+        const PlayerLog(
+          prefix: 'ffmpeg',
+          level: 'error',
+          text: 'http: HTTP error 403 Forbidden',
+        ),
+      );
+      await tester.pump();
+      fakePlatform.emitError('Failed to open https://cdn.test/ep1.mkv.');
+      await tester.pump();
+      await tester.pump();
+
+      expect(fakePlatform.openUrls.length, 2);
+      expect(find.byKey(const ValueKey('player_error_overlay')), findsOneWidget);
+      expect(
+        find.text(
+          'Failed to open https://cdn.test/ep1.mkv.\nhttp: HTTP error 403 Forbidden',
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+
+      controller.closePlayer();
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'ignores stale logs/errors while resolving or from previous episode, surfaces fail-open redirect errors, clears stale log on recovery, and wraps 255-char token URLs at 844x390',
+    (WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(844, 390));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final controller = AppStateController(
+        api: StubApi(
+          initialSession: const UserSession(loggedIn: true, steteAccount: 'T'),
+        ),
+        configStore: InMemoryConfigStore(),
+        historyStore: InMemoryHistoryStore(),
+        externalPlayer: StubExternalPlayer(),
+      );
+      controller.setActiveDetails(serieDetails);
+      controller.startBuiltinPlayback();
+
+      final resolveEp1 = Completer<String>();
+      final resolveEp2 = Completer<String>();
+      final longToken = 'A' * 255;
+      final longRedirectUrl = 'http://jcloud.cihamrah.ir/$longToken.mkv';
+      var resolveCall = 0;
+      late FakePlatformPlayer fakePlatform;
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AppStateController>.value(
+          value: controller,
+          child: MaterialApp(
+            home: Scaffold(
+              body: Consumer<AppStateController>(
+                builder: (context, ctrl, _) {
+                  final pb = ctrl.activePlayback;
+                  if (pb == null) {
+                    return const SizedBox(key: ValueKey('host_unmounted'));
+                  }
+                  return PlayerScreen(
+                    session: pb,
+                    enableNativeEngine: false,
+                    isMobileOverride: true,
+                    streamUrlResolver: (_) {
+                      resolveCall++;
+                      return resolveCall == 1
+                          ? resolveEp1.future
+                          : resolveEp2.future;
+                    },
+                    playerFactory: () {
+                      fakePlatform = FakePlatformPlayer();
+                      return Player(platformPlayer: fakePlatform);
+                    },
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // Stale log and error while resolver is pending must be ignored.
+      fakePlatform.emitLog(
+        const PlayerLog(
+          prefix: 'ffmpeg',
+          level: 'error',
+          text: 'http: HTTP error 502 Bad Gateway',
+        ),
+      );
+      fakePlatform.emitError('Failed to open https://stale.cdn.test/old.mkv.');
+      await tester.pump();
+      await tester.pump();
+      expect(fakePlatform.openUrls, isEmpty);
+      expect(find.byKey(const ValueKey('player_error_overlay')), findsNothing);
+
+      // Fail-open: resolver returns raw ep1 URL, then libmpv follows redirect and fails on the 255-char token URL.
+      // This error MUST be surfaced (not swallowed) and wrap cleanly at 844x390.
+      resolveEp1.complete('https://cdn.test/ep1.mkv');
+      await tester.pump();
+      await tester.pump();
+      expect(fakePlatform.openUrls, ['https://cdn.test/ep1.mkv']);
+
+      fakePlatform.emitLog(
+        const PlayerLog(
+          prefix: 'ffmpeg',
+          level: 'fatal',
+          text: 'http: Connection reset by peer',
+        ),
+      );
+      await tester.pump();
+      fakePlatform.emitError('Failed to open $longRedirectUrl.');
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const ValueKey('player_error_overlay')), findsOneWidget);
+      expect(
+        find.text(
+          'Failed to open $longRedirectUrl.\nhttp: Connection reset by peer',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('502 Bad Gateway'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      // Playback recovers -> clears both error overlay and _lastNetworkLogDetail.
+      fakePlatform.emitPlaying(true);
+      fakePlatform.emitPosition(const Duration(seconds: 3));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const ValueKey('player_error_overlay')), findsNothing);
+
+      // Later unrelated error must not carry the cleared "Connection reset by peer" detail.
+      fakePlatform.emitError('Demuxer read error');
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Demuxer read error'), findsOneWidget);
+      expect(find.textContaining('Connection reset by peer'), findsNothing);
+
+      // Switch to ep2 -> late error naming retired ep1 URL must be ignored (no overlay, no false fallback).
+      controller.playNextEpisode();
+      await tester.pump();
+      await tester.pump();
+      resolveEp2.complete('https://resolved.cdn.test/ep2.mkv');
+      await tester.pump();
+      await tester.pump();
+      expect(fakePlatform.openUrls.last, 'https://resolved.cdn.test/ep2.mkv');
+
+      fakePlatform.emitError('Failed to open https://cdn.test/ep1.mkv.');
+      await tester.pump();
+      await tester.pump();
+      expect(fakePlatform.openUrls.length, 2);
       expect(find.byKey(const ValueKey('player_error_overlay')), findsNothing);
 
       controller.closePlayer();

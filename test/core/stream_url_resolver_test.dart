@@ -9,8 +9,10 @@ void main() {
   group('resolveFinalStreamUrl', () {
     test('follows multi-hop 302 redirects from play.php to final CDN URL', () async {
       final visitedMethods = <String>[];
+      final seenUserAgents = <String?>[];
       final client = MockClient((request) async {
         visitedMethods.add('${request.method} ${request.url}');
+        seenUserAgents.add(request.headers['User-Agent']);
         if (request.url.host == 'googfilmazappfordownfilmmedis.xyz') {
           return http.Response(
             '',
@@ -44,6 +46,7 @@ void main() {
         'HEAD http://dl2-tdmm.cloudcdn.site/movies/film.mkv?hash=hop1',
         'HEAD http://dl2.tdmm2.ir/movies/film.mkv?hash=final',
       ]);
+      expect(seenUserAgents, everyElement(streamPlayerUserAgent));
     });
 
     test('falls back to GET Range bytes=0-0 when HEAD returns 405 or 501', () async {
@@ -142,6 +145,40 @@ void main() {
         maxRedirects: 2,
       );
       expect(capped, 'https://loop.test/hop/2');
+    });
+
+    test('falls back to GET Range bytes=0-0 when HEAD returns 400 or 403', () async {
+      for (final status in const <int>[400, 403]) {
+        final methods = <String>[];
+        final ranges = <String?>[];
+        final client = MockClient((request) async {
+          methods.add(request.method);
+          ranges.add(request.headers['Range']);
+          expect(request.headers['User-Agent'], streamPlayerUserAgent);
+          if (request.url.host == 'strict.proxy.test' &&
+              request.method == 'HEAD') {
+            return http.Response('', status);
+          }
+          if (request.url.host == 'strict.proxy.test' &&
+              request.method == 'GET') {
+            return http.Response(
+              '',
+              302,
+              headers: {'location': 'https://cdn.final.test/direct.mkv'},
+            );
+          }
+          return http.Response('', 200);
+        });
+
+        final resolved = await resolveFinalStreamUrl(
+          'http://strict.proxy.test/play.php?id=$status',
+          httpClient: client,
+        );
+
+        expect(resolved, 'https://cdn.final.test/direct.mkv');
+        expect(methods, ['HEAD', 'GET', 'HEAD']);
+        expect(ranges[1], 'bytes=0-0');
+      }
     });
   });
 }

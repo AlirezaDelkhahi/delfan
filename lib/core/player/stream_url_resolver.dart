@@ -6,6 +6,10 @@ import '../api/protocol.dart';
 
 typedef StreamUrlResolver = Future<String> Function(String rawUrl);
 
+const String streamPlayerUserAgent =
+    'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 '
+    '(KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';
+
 const Set<int> _redirectStatusCodes = <int>{301, 302, 303, 307, 308};
 
 Future<void> _closeResponseStream(http.StreamedResponse response) async {
@@ -25,9 +29,10 @@ String _extractLocationHeader(Map<String, String> headers) {
   return '';
 }
 
-/// Follows HTTP redirect hops (typically `play-link/play.php` -> CDN) so
-/// native media engines (`libmpv`, VLC) open the direct `.mkv`/`.mp4` target URL
+/// Follows HTTP redirect hops (typically `play-link/play.php` -> CDN) so the
+/// built-in player (`libmpv`) can open the direct `.mkv`/`.mp4` target URL
 /// directly without re-running multi-domain 302 chains on every byte-range seek.
+/// (External players like VLC handle redirects natively with their own HTTP stack.)
 ///
 /// Fails open: if any network or parsing error occurs, returns the furthest
 /// valid HTTP/HTTPS URL reached (or [rawUrl] if hop 0 failed).
@@ -37,6 +42,7 @@ Future<String> resolveFinalStreamUrl(
   int maxRedirects = 6,
   Duration timeout = const Duration(seconds: 10),
   Duration? totalTimeout,
+  String userAgent = streamPlayerUserAgent,
 }) async {
   final clean = rawUrl.trim();
   if (!isValidHttpUrl(clean) || maxRedirects <= 0) {
@@ -62,6 +68,9 @@ Future<String> resolveFinalStreamUrl(
         Map<String, String> headers = const <String, String>{},
       }) async {
         final req = http.Request(method, currentUri)..followRedirects = false;
+        if (userAgent.trim().isNotEmpty) {
+          req.headers['User-Agent'] = userAgent;
+        }
         req.headers.addAll(headers);
         final response = await client.send(req).timeout(probeTimeout);
         try {
@@ -75,7 +84,10 @@ Future<String> resolveFinalStreamUrl(
       }
 
       var result = await probe('HEAD');
-      if (result.status == 405 || result.status == 501) {
+      if (result.status == 400 ||
+          result.status == 403 ||
+          result.status == 405 ||
+          result.status == 501) {
         result = await probe(
           'GET',
           headers: const <String, String>{'Range': 'bytes=0-0'},

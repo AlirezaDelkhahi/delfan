@@ -8,7 +8,6 @@ import 'app.dart';
 import 'core/api/delfan_client.dart';
 import 'core/api/delfan_exceptions.dart';
 import 'core/player/external_player_launcher.dart';
-import 'core/player/stream_url_resolver.dart';
 import 'core/storage/config_store.dart';
 import 'core/storage/history_store.dart';
 import 'core/storage/storage_paths.dart';
@@ -44,7 +43,6 @@ Future<void> main() async {
   final apiClient = DelfanClient(configStore: configStore);
   final externalPlayer = ExternalPlayerLauncher(
     subtitleTempRoot: subtitleCacheDir,
-    streamUrlResolver: resolveFinalStreamUrl,
   );
 
   final appController = AppStateController(

@@ -85,6 +85,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   final List<({String url, String title})> _pendingSubAdds = [];
   SubtitleItem? _pendingExternalSubtitle;
   bool _streamLoadedForSeq = false;
+  String? _openedTargetUrlForSeq;
+  String? _previousTargetUrlForSeq;
+  bool _didDirectFallbackForSeq = false;
+  String? _lastNetworkLogDetail;
   int _autoPickedSubtitleForSeq = -1;
   bool _userSelectedSubtitle = false;
   bool _subtitlesOff = false;
@@ -138,10 +142,78 @@ class _PlayerScreenState extends State<PlayerScreen> {
         lower.contains('could not create device');
   }
 
+  static final RegExp _failedToOpenUrlRegex = RegExp(
+    r'failed to open\s+(https?://\S+)',
+    caseSensitive: false,
+  );
+
+  static String _stripTrailingDots(String url) =>
+      url.trim().replaceFirst(RegExp(r'\.+$'), '');
+
+  static String? _extractFailedToOpenUrl(String error) {
+    final match = _failedToOpenUrlRegex.firstMatch(error);
+    if (match == null) return null;
+    return _stripTrailingDots(match.group(1)!);
+  }
+
+  static bool _isStreamOpenError(String error) {
+    final lower = error.trim().toLowerCase();
+    return lower.contains('failed to open') ||
+        lower.startsWith('tcp:') ||
+        lower.contains('http error');
+  }
+
+  static bool _isRelevantNetworkLog(PlayerLog log) {
+    if (log.level != 'fatal' && log.level != 'error' && log.level != 'warn') {
+      return false;
+    }
+    if (log.prefix != 'ffmpeg' &&
+        log.prefix != 'stream' &&
+        log.prefix != 'demux') {
+      return false;
+    }
+    final text = log.text.trim();
+    if (text.isEmpty || _isNonFatalPlayerError(text)) return false;
+    final lower = text.toLowerCase();
+    return lower.contains('http') ||
+        lower.contains('tcp') ||
+        lower.contains('tls') ||
+        lower.contains('ssl') ||
+        lower.contains('timeout') ||
+        lower.contains('timed out') ||
+        lower.contains('reset') ||
+        lower.contains('refused') ||
+        lower.contains('resolve') ||
+        lower.contains('400') ||
+        lower.contains('403') ||
+        lower.contains('404') ||
+        lower.contains('500') ||
+        lower.contains('502') ||
+        lower.contains('503') ||
+        lower.contains('i/o error') ||
+        lower.contains('end of file');
+  }
+
+  Future<void> _setNativePropertySafe(
+    NativePlayer platform,
+    String key,
+    String value,
+  ) async {
+    try {
+      await platform.setProperty(key, value);
+    } on Object {
+      // Ignore if native backend option is unsupported on this libmpv build.
+    }
+  }
+
   Future<void> _initNativePlayer() async {
     final player = widget.playerFactory != null
         ? widget.playerFactory!()
-        : Player();
+        : Player(
+            configuration: const PlayerConfiguration(
+              logLevel: MPVLogLevel.warn,
+            ),
+          );
     final VideoController? controller;
     if (widget.videoControllerFactory != null) {
       controller = widget.videoControllerFactory!(player);
@@ -163,12 +235,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
     final platform = player.platform;
     if (platform is NativePlayer) {
-      try {
-        await platform.setProperty('network-timeout', '30');
-        await platform.setProperty('tls-verify', 'no');
-      } on Object {
-        // Ignore if native backend properties are unavailable.
-      }
+      await _setNativePropertySafe(platform, 'network-timeout', '15');
+      await _setNativePropertySafe(
+        platform,
+        'user-agent',
+        streamPlayerUserAgent,
+      );
+      await _setNativePropertySafe(platform, 'stream-lavf-o', 'icy=0');
       if (_disposed) {
         unawaited(_disposePlayerSafely(player));
         return;
@@ -199,6 +272,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             (_isPlaying || player.state.playing) &&
             _errorNotifier.value != null) {
           _errorNotifier.value = null;
+          _lastNetworkLogDetail = null;
         }
         _lastPosition = pos;
       }),
@@ -209,6 +283,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         _durationNotifier.value = dur;
         if (dur > Duration.zero && !_streamLoadedForSeq) {
           _streamLoadedForSeq = true;
+          _previousTargetUrlForSeq = null;
           unawaited(_applyPendingExternalSubtitle(_openSeq));
         }
       }),
@@ -226,6 +301,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
       }),
     );
     _subs.add(
+      player.stream.log.listen((log) {
+        if (_disposed || _openedTargetUrlForSeq == null) return;
+        if (_isRelevantNetworkLog(log)) {
+          _lastNetworkLogDetail = log.text.trim();
+        }
+      }),
+    );
+    _subs.add(
       player.stream.error.listen((error) {
         if (_disposed || _isNonFatalPlayerError(error)) {
           if (error.trim().isNotEmpty) {
@@ -233,8 +316,34 @@ class _PlayerScreenState extends State<PlayerScreen> {
           }
           return;
         }
+        final openedUrl = _openedTargetUrlForSeq;
+        if (openedUrl == null) return;
+        final errUrl = _extractFailedToOpenUrl(error);
+        final prevUrl = _previousTargetUrlForSeq;
+        if (!_streamLoadedForSeq &&
+            !_didDirectFallbackForSeq &&
+            errUrl != null &&
+            prevUrl != null &&
+            errUrl == _stripTrailingDots(prevUrl) &&
+            errUrl != _stripTrailingDots(openedUrl)) {
+          return;
+        }
+        if (!_streamLoadedForSeq &&
+            _lastPosition == Duration.zero &&
+            !_didDirectFallbackForSeq &&
+            openedUrl != widget.session.streamUrl &&
+            _isStreamOpenError(error)) {
+          _didDirectFallbackForSeq = true;
+          unawaited(_openSession(widget.session, skipUrlResolution: true));
+          return;
+        }
+        final detail = _lastNetworkLogDetail;
+        final displayError =
+            (detail != null && detail.isNotEmpty && !error.contains(detail))
+                ? '$error\n$detail'
+                : error;
         _bufferingNotifier.value = false;
-        _errorNotifier.value = error;
+        _errorNotifier.value = displayError;
       }),
     );
     _subs.add(
@@ -367,9 +476,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
             hasRealVideo || realAudio.isNotEmpty || realSubs.isNotEmpty;
         if (!_isOpening && hasStreamLoaded && !_streamLoadedForSeq) {
           _streamLoadedForSeq = true;
+          _previousTargetUrlForSeq = null;
           unawaited(_applyPendingExternalSubtitle(_openSeq));
         } else if (_isOpening && hasStreamLoaded) {
           _streamLoadedForSeq = true;
+          _previousTargetUrlForSeq = null;
         }
 
         setState(() {
@@ -442,7 +553,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
     await _openSession(widget.session);
   }
 
-  Future<void> _openSession(ActivePlaybackSession session) async {
+  Future<void> _openSession(
+    ActivePlaybackSession session, {
+    bool skipUrlResolution = false,
+  }) async {
     final player = _player;
     if (player == null || _disposed) return;
 
@@ -462,7 +576,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _externalUrlToMpvId.clear();
     _pendingSubAdds.clear();
     _pendingExternalSubtitle = null;
+    final previousUrl = _openedTargetUrlForSeq;
+    final hadOpenTarget = previousUrl != null;
     _streamLoadedForSeq = false;
+    _didDirectFallbackForSeq = skipUrlResolution;
+    _previousTargetUrlForSeq = skipUrlResolution ? null : previousUrl;
+    _openedTargetUrlForSeq = null;
+    _lastNetworkLogDetail = null;
     _autoPickedSubtitleForSeq = -1;
     _userSelectedSubtitle = false;
     _subtitlesOff = session.disableSubtitlesInitially;
@@ -474,11 +594,22 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
 
     try {
+      if (hadOpenTarget) {
+        try {
+          await player.stop();
+        } on Object {
+          // Ignore stop errors before opening the next session.
+        }
+        if (_disposed || seq != _openSeq) return;
+      }
+
       var targetStreamUrl = session.streamUrl;
-      final resolver = widget.streamUrlResolver ??
-          ((widget.playerFactory == null && widget.enableNativeEngine)
-              ? resolveFinalStreamUrl
-              : null);
+      final resolver = skipUrlResolution
+          ? null
+          : (widget.streamUrlResolver ??
+              ((widget.playerFactory == null && widget.enableNativeEngine)
+                  ? resolveFinalStreamUrl
+                  : null));
       if (resolver != null) {
         final candidate = (await resolver(session.streamUrl)).trim();
         if (_disposed || seq != _openSeq) return;
@@ -487,6 +618,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         }
       }
 
+      _openedTargetUrlForSeq = targetStreamUrl;
       _errorNotifier.value = null;
       await player.open(
         Media(
@@ -524,6 +656,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (player.state.duration > Duration.zero) {
         _durationNotifier.value = player.state.duration;
         _streamLoadedForSeq = true;
+        _previousTargetUrlForSeq = null;
       }
       if (mounted && _isPlaying != player.state.playing) {
         setState(() => _isPlaying = player.state.playing);
@@ -1701,58 +1834,60 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       color: Colors.black.withValues(alpha: 0.82),
                       alignment: Alignment.center,
                       padding: const EdgeInsets.all(24),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 460),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.error_outline_rounded,
-                              size: 48,
-                              color: DelfanColors.danger,
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              strings.playbackErrorTitle,
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
+                      child: SingleChildScrollView(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 460),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.error_outline_rounded,
+                                size: 48,
+                                color: DelfanColors.danger,
                               ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              error,
-                              textDirection:
-                                  intl.Bidi.detectRtlDirectionality(error)
-                                      ? TextDirection.rtl
-                                      : TextDirection.ltr,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: DelfanColors.textSecondary,
+                              const SizedBox(height: 12),
+                              Text(
+                                strings.playbackErrorTitle,
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 18),
-                            Wrap(
-                              spacing: 12,
-                              runSpacing: 8,
-                              alignment: WrapAlignment.center,
-                              children: [
-                                FilledButton.icon(
-                                  key: const ValueKey('player_retry_btn'),
-                                  onPressed: () =>
-                                      _openSession(widget.session),
-                                  icon: const Icon(Icons.refresh_rounded),
-                                  label: Text(strings.retry),
+                              const SizedBox(height: 8),
+                              Text(
+                                error,
+                                textDirection:
+                                    intl.Bidi.detectRtlDirectionality(error)
+                                        ? TextDirection.rtl
+                                        : TextDirection.ltr,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: DelfanColors.textSecondary,
                                 ),
-                                OutlinedButton.icon(
-                                  onPressed: _handleBackButton,
-                                  icon: const Icon(Icons.arrow_back_rounded),
-                                  label: Text(strings.back),
-                                ),
-                              ],
-                            ),
-                          ],
+                              ),
+                              const SizedBox(height: 18),
+                              Wrap(
+                                spacing: 12,
+                                runSpacing: 8,
+                                alignment: WrapAlignment.center,
+                                children: [
+                                  FilledButton.icon(
+                                    key: const ValueKey('player_retry_btn'),
+                                    onPressed: () =>
+                                        _openSession(widget.session),
+                                    icon: const Icon(Icons.refresh_rounded),
+                                    label: Text(strings.retry),
+                                  ),
+                                  OutlinedButton.icon(
+                                    onPressed: _handleBackButton,
+                                    icon: const Icon(Icons.arrow_back_rounded),
+                                    label: Text(strings.back),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     );
