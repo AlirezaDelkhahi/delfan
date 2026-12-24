@@ -193,6 +193,11 @@ class AppStateController extends ChangeNotifier {
   // Recent searches
   List<String> _recentSearches = const [];
 
+  // In-memory catalog title index for the active API title language.
+  final Map<String, String> _knownTitlesById = <String, String>{};
+  int _languageReloadSeq = 0;
+  String? _pendingDetailsVideoId;
+
   // Watch history
   List<WatchProgressEntry> _continueWatching = const [];
 
@@ -773,6 +778,7 @@ class AppStateController extends ChangeNotifier {
       await _api.bootstrap();
       final vitrinData = await _api.getVitrin();
       _vitrin = vitrinData;
+      _indexVitrin(vitrinData);
       if (vitrinData.genres.isNotEmpty || vitrinData.countries.isNotEmpty) {
         _filterOptions = FilterOptionsData(
           genres: vitrinData.genres,
@@ -919,11 +925,157 @@ class AppStateController extends ChangeNotifier {
     }
   }
 
+  void _indexMediaItems(Iterable<MediaItem> items) {
+    for (final item in items) {
+      final id = item.videoId.trim();
+      final title = item.title.trim();
+      if (id.isNotEmpty && title.isNotEmpty) {
+        _knownTitlesById[id] = title;
+      }
+    }
+  }
+
+  void _indexVitrin(VitrinData vitrin) {
+    _indexMediaItems(vitrin.vige);
+    _indexMediaItems(vitrin.updatedSerie);
+    _indexMediaItems(vitrin.newMovies);
+    _indexMediaItems(vitrin.newSeries);
+    _indexMediaItems(vitrin.nostalgy);
+  }
+
+  String resolveDisplayTitle(String videoId, String fallbackTitle) {
+    final known = _knownTitlesById[videoId.trim()];
+    if (known != null && known.isNotEmpty) {
+      return known;
+    }
+    return fallbackTitle;
+  }
+
+  bool get _hasActiveSearchFilters {
+    final q = _searchQuery;
+    return q.query.trim().isNotEmpty ||
+        q.mediaType.isNotEmpty ||
+        q.dub.isNotEmpty ||
+        q.genre.isNotEmpty ||
+        q.country.isNotEmpty ||
+        q.imdb.trim().isNotEmpty ||
+        q.sortBy.isNotEmpty ||
+        q.yearFrom.trim().isNotEmpty ||
+        q.yearTo.trim().isNotEmpty ||
+        q.stateSerie.isNotEmpty;
+  }
+
+  String get _effectiveRequestTitleLanguage {
+    if (_config.titleLanguage == 'en') return 'EN';
+    if (_config.titleLanguage == 'fa') return 'Fa';
+    if (_config.uiLocale == 'en') return 'EN';
+    final serverLang = (session?.languegTitleMovies ?? '').trim().toLowerCase();
+    if (serverLang == 'en') return 'EN';
+    return 'Fa';
+  }
+
+  Future<void> _reloadCatalogForLanguageChange() async {
+    final seq = ++_languageReloadSeq;
+    final reloadDetailsId = _activeDetails?.videoId ?? _pendingDetailsVideoId;
+    final reloadDetailsLinkId = _selectedLinkId;
+    final reloadCollection = _activeCollection;
+    final wasPlaying = _activePlayback != null;
+
+    _knownTitlesById.clear();
+    _moviesReqId++;
+    _seriesReqId++;
+    _searchReqId++;
+    _collectionReqId++;
+    _detailsReqId++;
+    _favoritesReqId++;
+
+    _movies = const [];
+    _moviePage = 1;
+    _movieIsEnd = false;
+    _isLoadingMovies = _currentSection == AppSection.movies;
+    _series = const [];
+    _seriesPage = 1;
+    _seriesIsEnd = false;
+    _isLoadingSeries = _currentSection == AppSection.series;
+    _searchResults = const [];
+    _searchQuery = _searchQuery.copyWith(page: 1);
+    _searchIsEnd = false;
+    _isLoadingSearch = false;
+    _collectionItems = const [];
+    _collectionPage = 1;
+    _collectionIsEnd = false;
+    _isLoadingCollection = false;
+    _isLoadingDetails = false;
+    _isLoadingFavorites = false;
+    _pendingDetailsVideoId = null;
+    notifyListeners();
+
+    try {
+      final vitrinData = await _api.getVitrin();
+      if (seq != _languageReloadSeq || _isDisposed) return;
+      _vitrin = vitrinData;
+      _indexVitrin(vitrinData);
+      if (vitrinData.genres.isNotEmpty || vitrinData.countries.isNotEmpty) {
+        _filterOptions = FilterOptionsData(
+          genres: vitrinData.genres,
+          countries: vitrinData.countries,
+        );
+      }
+      notifyListeners();
+    } on Object {
+      // Fail quietly on language refresh so the UI stays responsive.
+    }
+
+    if (seq != _languageReloadSeq || _isDisposed) return;
+    if (reloadDetailsId != null && !wasPlaying) {
+      unawaited(
+        openDetails(reloadDetailsId, preferredLinkId: reloadDetailsLinkId),
+      );
+    } else if (reloadCollection != null) {
+      unawaited(openCollection(reloadCollection));
+    } else if (_currentSection == AppSection.movies) {
+      unawaited(loadMovies(reset: true));
+    } else if (_currentSection == AppSection.series) {
+      unawaited(loadSeries(reset: true));
+    } else if (_currentSection == AppSection.search && _hasActiveSearchFilters) {
+      unawaited(runSearch(reset: true));
+    } else {
+      if (_isLoadingMovies) {
+        _isLoadingMovies = false;
+        notifyListeners();
+      }
+      if (_isLoadingSeries) {
+        _isLoadingSeries = false;
+        notifyListeners();
+      }
+    }
+  }
+
   void toggleUiLocale() {
+    final prevApiLang = _effectiveRequestTitleLanguage;
     final nextLocale = isPersian ? 'en' : 'fa';
     _config = _config.copyWith(uiLocale: nextLocale);
     _configStore.save(_config);
+    final nextApiLang = _effectiveRequestTitleLanguage;
     notifyListeners();
+    if (prevApiLang != nextApiLang) {
+      unawaited(_reloadCatalogForLanguageChange());
+    }
+  }
+
+  void setTitleLanguagePreference(String lang) {
+    final clean = lang.trim().toLowerCase();
+    const valid = <String>{'auto', 'fa', 'en'};
+    if (!valid.contains(clean)) return;
+    final prevApiLang = _effectiveRequestTitleLanguage;
+    if (_config.titleLanguage == clean) return;
+    _config = _config.copyWith(titleLanguage: clean);
+    _configStore.save(_config);
+    final nextApiLang = _effectiveRequestTitleLanguage;
+    notifyListeners();
+    if (prevApiLang != nextApiLang) {
+      unawaited(_reloadCatalogForLanguageChange());
+    }
   }
 
   void setDefaultPlayer(String player, {String? customPath}) {
@@ -991,6 +1143,7 @@ class AppStateController extends ChangeNotifier {
   }
 
   BackupImportSummary importBackupJson(String rawJson, {bool merge = true}) {
+    final prevApiLang = _effectiveRequestTitleLanguage;
     final summary = _backupService.importJson(
       rawJson,
       configStore: _configStore,
@@ -999,6 +1152,7 @@ class AppStateController extends ChangeNotifier {
       merge: merge,
     );
     _config = _configStore.load();
+    final nextApiLang = _effectiveRequestTitleLanguage;
     _continueWatching = _historyStore.loadContinueWatching();
     _syncLibraryFromStore();
     if (!merge) {
@@ -1008,6 +1162,9 @@ class AppStateController extends ChangeNotifier {
     }
     _statusMessage = strings.backupImportedNotice;
     notifyListeners();
+    if (prevApiLang != nextApiLang) {
+      unawaited(_reloadCatalogForLanguageChange());
+    }
     return summary;
   }
 
@@ -1041,6 +1198,7 @@ class AppStateController extends ChangeNotifier {
       );
       if (reqId != _moviesReqId) return;
       _movies = reset ? page.items : <MediaItem>[..._movies, ...page.items];
+      _indexMediaItems(page.items);
       _movieIsEnd = page.isEnd;
       if (!_movieIsEnd) {
         _moviePage++;
@@ -1087,6 +1245,7 @@ class AppStateController extends ChangeNotifier {
       );
       if (reqId != _seriesReqId) return;
       _series = reset ? page.items : <MediaItem>[..._series, ...page.items];
+      _indexMediaItems(page.items);
       _seriesIsEnd = page.isEnd;
       if (!_seriesIsEnd) {
         _seriesPage++;
@@ -1153,6 +1312,7 @@ class AppStateController extends ChangeNotifier {
       _searchResults = reset
           ? page.items
           : <MediaItem>[..._searchResults, ...page.items];
+      _indexMediaItems(page.items);
       _searchIsEnd = page.isEnd;
       if (!_searchIsEnd) {
         _searchQuery = _searchQuery.copyWith(page: querySnapshot.page + 1);
@@ -1311,6 +1471,7 @@ class AppStateController extends ChangeNotifier {
       final page = await _api.getCollectionMovies(cleanId, page: 1);
       if (reqId != _collectionReqId) return;
       _collectionItems = page.items;
+      _indexMediaItems(page.items);
       _collectionIsEnd = page.isEnd;
       if (!_collectionIsEnd) {
         _collectionPage = 2;
@@ -1352,6 +1513,7 @@ class AppStateController extends ChangeNotifier {
         }
       }
       _collectionItems = merged;
+      _indexMediaItems(page.items);
       _collectionIsEnd = page.isEnd;
       if (!_collectionIsEnd) {
         _collectionPage++;
@@ -1380,6 +1542,7 @@ class AppStateController extends ChangeNotifier {
 
   Future<void> openDetails(String videoId, {String? preferredLinkId}) async {
     final reqId = ++_detailsReqId;
+    _pendingDetailsVideoId = videoId;
     _isLoadingDetails = true;
     _errorMessage = null;
     _activePlayback = null;
@@ -1388,13 +1551,16 @@ class AppStateController extends ChangeNotifier {
     try {
       final details = await _api.getDetails(videoId);
       if (reqId != _detailsReqId) return;
+      _pendingDetailsVideoId = null;
       setActiveDetails(details, preferredLinkId: preferredLinkId);
     } on Object catch (err) {
       if (reqId == _detailsReqId) {
+        _pendingDetailsVideoId = null;
         _handleError(err);
       }
     } finally {
       if (reqId == _detailsReqId) {
+        _pendingDetailsVideoId = null;
         _isLoadingDetails = false;
         notifyListeners();
       }
@@ -1416,6 +1582,10 @@ class AppStateController extends ChangeNotifier {
         ? !_locallyUnlikedIds.contains(cleanId)
         : _likedIds.contains(cleanId);
     _activeDetails = details.copyWith(isFavorite: effectiveFavorite);
+    if (cleanId.isNotEmpty && details.title.trim().isNotEmpty) {
+      _knownTitlesById[cleanId] = details.title.trim();
+    }
+    _indexMediaItems(details.relatedMovies);
     if (details.isFavorite && !_locallyUnlikedIds.contains(cleanId)) {
       _remoteFavoriteIds.add(cleanId);
     }
@@ -1832,12 +2002,21 @@ class AppStateController extends ChangeNotifier {
       _config = _configStore.load();
 
       // Clear guest-cached lists so next visits fetch authenticated/VIP state.
+      _languageReloadSeq++;
       _moviesReqId++;
       _seriesReqId++;
       _searchReqId++;
+      _collectionReqId++;
+      _detailsReqId++;
+      _favoritesReqId++;
       _isLoadingMovies = false;
       _isLoadingSeries = false;
       _isLoadingSearch = false;
+      _isLoadingCollection = false;
+      _isLoadingDetails = false;
+      _isLoadingFavorites = false;
+      _pendingDetailsVideoId = null;
+      _knownTitlesById.clear();
       _movies = const [];
       _moviePage = 1;
       _movieIsEnd = false;
@@ -1850,6 +2029,7 @@ class AppStateController extends ChangeNotifier {
 
       final vitrinData = await _api.getVitrin();
       _vitrin = vitrinData;
+      _indexVitrin(vitrinData);
       if (vitrinData.genres.isNotEmpty || vitrinData.countries.isNotEmpty) {
         _filterOptions = FilterOptionsData(
           genres: vitrinData.genres,
@@ -1877,6 +2057,7 @@ class AppStateController extends ChangeNotifier {
 
   Future<void> logout() async {
     _sessionEpoch++;
+    _languageReloadSeq++;
     _favToggleSeq.clear();
     _dismissedEpisodeAlertIds.clear();
     await _api.logout();
@@ -1894,6 +2075,8 @@ class AppStateController extends ChangeNotifier {
     _isLoadingFavorites = false;
     _isLoadingDetails = false;
     _isLoadingCollection = false;
+    _pendingDetailsVideoId = null;
+    _knownTitlesById.clear();
 
     _movies = const [];
     _moviePage = 1;
@@ -1935,18 +2118,46 @@ class AppStateController extends ChangeNotifier {
   }
 
   Future<void> changeCatalogTitleLanguage(String lang) async {
+    final seq = ++_languageReloadSeq;
     _errorMessage = null;
     try {
       await _api.setTitleLanguage(lang);
+      if (seq != _languageReloadSeq || _isDisposed) return;
+      _knownTitlesById.clear();
+      _moviesReqId++;
+      _seriesReqId++;
+      _searchReqId++;
+      _collectionReqId++;
+      _detailsReqId++;
+      _favoritesReqId++;
+      _movies = const [];
+      _moviePage = 1;
+      _movieIsEnd = false;
+      _isLoadingMovies = false;
+      _series = const [];
+      _seriesPage = 1;
+      _seriesIsEnd = false;
+      _isLoadingSeries = false;
+      _searchResults = const [];
+      _searchQuery = _searchQuery.copyWith(page: 1);
+      _searchIsEnd = false;
+      _isLoadingSearch = false;
+      _pendingDetailsVideoId = null;
       final v = await _api.getVitrin();
+      if (seq != _languageReloadSeq || _isDisposed) return;
       _vitrin = v;
+      _indexVitrin(v);
       _statusMessage = strings.tr(
         'Catalog title language updated.',
         'زبان عناوین فیلم و سریال تغییر یافت.',
       );
     } on Object catch (err) {
-      _handleError(err);
+      if (seq == _languageReloadSeq && !_isDisposed) {
+        _handleError(err);
+      }
     }
-    notifyListeners();
+    if (seq == _languageReloadSeq && !_isDisposed) {
+      notifyListeners();
+    }
   }
 }

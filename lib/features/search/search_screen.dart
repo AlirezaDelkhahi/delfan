@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/api/models/filter_options.dart';
+import '../../core/l10n/catalog_labels.dart';
 import '../../core/theme/delfan_theme.dart';
 import '../shell/app_state_controller.dart';
 import '../shell/widgets/media_poster_card.dart';
@@ -379,7 +380,10 @@ class _SearchScreenState extends State<SearchScreen> {
                                 DropdownMenuItem(
                                   value: g.id.trim(),
                                   child: Text(
-                                    g.name,
+                                    localizeGenreName(
+                                      g.name,
+                                      isPersian: controller.isPersian,
+                                    ),
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
@@ -416,7 +420,10 @@ class _SearchScreenState extends State<SearchScreen> {
                                 DropdownMenuItem(
                                   value: c.id.trim(),
                                   child: Text(
-                                    c.name,
+                                    localizeCountryName(
+                                      c.name,
+                                      isPersian: controller.isPersian,
+                                    ),
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),

@@ -31,6 +31,7 @@ class FileConfigStore implements ConfigStoreInterface {
   bool _dirSecured = false;
 
   static const Set<String> _validLocales = <String>{'fa', 'en'};
+  static const Set<String> _validTitleLanguages = <String>{'auto', 'fa', 'en'};
   static const Set<String> _validPlayers = <String>{
     'builtin',
     'vlc',
@@ -89,6 +90,12 @@ class FileConfigStore implements ConfigStoreInterface {
         uiLocale = 'fa';
       }
 
+      var titleLanguage =
+          (raw['title_language'] ?? 'auto').toString().trim().toLowerCase();
+      if (!_validTitleLanguages.contains(titleLanguage)) {
+        titleLanguage = 'auto';
+      }
+
       var defaultPlayer =
           (raw['default_player'] ?? 'builtin').toString().trim().toLowerCase();
       if (!_validPlayers.contains(defaultPlayer)) {
@@ -119,6 +126,7 @@ class FileConfigStore implements ConfigStoreInterface {
         token: (raw['token'] ?? '').toString(),
         baseUrl: baseUrl,
         uiLocale: uiLocale,
+        titleLanguage: titleLanguage,
         defaultPlayer: defaultPlayer,
         customPlayerPath: (raw['custom_player_path'] ?? '').toString(),
         preferredQuality: preferredQuality,

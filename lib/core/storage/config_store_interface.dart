@@ -7,6 +7,7 @@ class DelfanConfig {
     this.token = '',
     this.baseUrl = defaultBaseUrl,
     this.uiLocale = 'fa',
+    this.titleLanguage = 'auto',
     this.defaultPlayer = 'builtin',
     this.customPlayerPath = '',
     this.preferredQuality = 'auto',
@@ -20,6 +21,7 @@ class DelfanConfig {
   final String token;
   final String baseUrl;
   final String uiLocale;
+  final String titleLanguage;
   final String defaultPlayer;
   final String customPlayerPath;
   final String preferredQuality;
@@ -27,12 +29,20 @@ class DelfanConfig {
   final String subtitleSize;
   final String dismissedUpdateVersion;
 
+  /// Effective server-side `langueg` value (case-sensitive: `'EN'` vs `'Fa'`).
+  String get effectiveApiTitleLanguage {
+    if (titleLanguage == 'en') return 'EN';
+    if (titleLanguage == 'fa') return 'Fa';
+    return uiLocale == 'en' ? 'EN' : 'Fa';
+  }
+
   DelfanConfig copyWith({
     String? androidId,
     String? userName,
     String? token,
     String? baseUrl,
     String? uiLocale,
+    String? titleLanguage,
     String? defaultPlayer,
     String? customPlayerPath,
     String? preferredQuality,
@@ -46,6 +56,7 @@ class DelfanConfig {
       token: token ?? this.token,
       baseUrl: baseUrl ?? this.baseUrl,
       uiLocale: uiLocale ?? this.uiLocale,
+      titleLanguage: titleLanguage ?? this.titleLanguage,
       defaultPlayer: defaultPlayer ?? this.defaultPlayer,
       customPlayerPath: customPlayerPath ?? this.customPlayerPath,
       preferredQuality: preferredQuality ?? this.preferredQuality,
@@ -63,6 +74,7 @@ class DelfanConfig {
       'token': token,
       'base_url': baseUrl,
       'ui_locale': uiLocale,
+      'title_language': titleLanguage,
       'default_player': defaultPlayer,
       'custom_player_path': customPlayerPath,
       'preferred_quality': preferredQuality,
@@ -77,6 +89,7 @@ class DelfanConfig {
     final redacted = token.isNotEmpty ? '***' : '';
     return 'DelfanConfig(androidId: $androidId, userName: $userName, '
         'token: $redacted, baseUrl: $baseUrl, uiLocale: $uiLocale, '
+        'titleLanguage: $titleLanguage, '
         'defaultPlayer: $defaultPlayer, customPlayerPath: $customPlayerPath, '
         'preferredQuality: $preferredQuality, preferredTrack: $preferredTrack, '
         'subtitleSize: $subtitleSize, '

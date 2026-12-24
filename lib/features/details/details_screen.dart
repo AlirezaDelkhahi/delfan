@@ -6,6 +6,7 @@ import '../../core/api/delfan_exceptions.dart';
 import '../../core/api/models/media_details.dart';
 import '../../core/api/models/media_item.dart';
 import '../../core/l10n/app_strings.dart';
+import '../../core/l10n/catalog_labels.dart';
 import '../../core/player/details_tags.dart';
 import '../../core/player/download_handoff.dart';
 import '../../core/player/external_player_interface.dart';
@@ -87,17 +88,27 @@ class DetailsScreen extends StatelessWidget {
         for (var i = 0; i < genres.length; i++)
           _BadgePill(
             key: ValueKey('details_genre_pill_$i'),
-            text: genres[i],
+            text: localizeGenreName(genres[i], isPersian: controller.isPersian),
             color: DelfanColors.textSecondary,
-            tooltip: strings.searchByTagTooltip(genres[i]),
+            tooltip: strings.searchByTagTooltip(
+              localizeGenreName(genres[i], isPersian: controller.isPersian),
+            ),
             onTap: () => controller.searchByGenreLabel(genres[i]),
           ),
         for (var i = 0; i < countries.length; i++)
           _BadgePill(
             key: ValueKey('details_country_pill_$i'),
-            text: countries[i],
+            text: localizeCountryName(
+              countries[i],
+              isPersian: controller.isPersian,
+            ),
             color: DelfanColors.textSecondary,
-            tooltip: strings.searchByTagTooltip(countries[i]),
+            tooltip: strings.searchByTagTooltip(
+              localizeCountryName(
+                countries[i],
+                isPersian: controller.isPersian,
+              ),
+            ),
             onTap: () => controller.searchByCountryLabel(countries[i]),
           ),
         if (details.stateSerie.isNotEmpty)

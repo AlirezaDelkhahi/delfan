@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/api/models/media_item.dart';
 import '../../core/api/models/search_query.dart';
+import '../../core/l10n/catalog_labels.dart';
 import '../../core/storage/history_store_interface.dart';
 import '../../core/theme/delfan_theme.dart';
 import '../shell/app_state_controller.dart';
@@ -86,7 +87,9 @@ class HomeScreen extends StatelessWidget {
                     g.id.trim().isNotEmpty ? g.id.trim() : g.name.trim();
                 return ActionChip(
                   key: ValueKey('home_genre_chip_$filterId'),
-                  label: Text(g.name),
+                  label: Text(
+                    localizeGenreName(g.name, isPersian: controller.isPersian),
+                  ),
                   onPressed: () {
                     controller.updateSearchQuery(SearchQuery(genre: filterId));
                     controller.selectSection(AppSection.search);
@@ -527,7 +530,12 @@ class _ContinueWatchingShelf extends StatelessWidget {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                entry.title,
+                                context
+                                    .read<AppStateController>()
+                                    .resolveDisplayTitle(
+                                      entry.mediaId,
+                                      entry.title,
+                                    ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(

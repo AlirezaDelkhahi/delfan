@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/api/models/media_item.dart';
 import '../../core/theme/delfan_theme.dart';
 import '../shell/app_state_controller.dart';
 import '../shell/widgets/media_poster_card.dart';
@@ -196,8 +197,23 @@ class FavoritesScreen extends StatelessWidget {
                                         );
                                 }
                               }
+                              final displayTitle = controller
+                                  .resolveDisplayTitle(
+                                    item.videoId,
+                                    item.title,
+                                  );
+                              final displayItem = displayTitle == item.title
+                                  ? item
+                                  : MediaItem(
+                                      videoId: item.videoId,
+                                      title: displayTitle,
+                                      year: item.year,
+                                      imdb: item.imdb,
+                                      thumbnailUrl: item.thumbnailUrl,
+                                      isMovie: item.isMovie,
+                                    );
                               return MediaPosterCard(
-                                item: item,
+                                item: displayItem,
                                 isFavorite: controller.isFavorite(item.videoId),
                                 isSaved: controller.isSaved(item.videoId),
                                 isWatched: controller.isMediaWatched(

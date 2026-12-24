@@ -54,6 +54,21 @@ class DelfanClient implements DelfanApiInterface {
   String _uS = '';
   String _sN = '';
   String _langueg = '';
+
+  /// Resolves the case-sensitive `langueg` API parameter (`'EN'` or `'Fa'`).
+  String _resolveRequestLangueg() {
+    try {
+      _config = _configStore.load();
+    } on Object {
+      // Keep cached config if store temporarily fails.
+    }
+    if (_config.titleLanguage == 'en') return 'EN';
+    if (_config.titleLanguage == 'fa') return 'Fa';
+    if (_config.uiLocale == 'en') return 'EN';
+    final serverLang = _langueg.trim().toLowerCase();
+    if (serverLang == 'en') return 'EN';
+    return 'Fa';
+  }
   UserSession? _session;
 
   Future<void> _serialQueue = Future<void>.value();
@@ -709,7 +724,7 @@ class DelfanClient implements DelfanApiInterface {
           'token': _config.token,
           'body': _body,
           'an': _an,
-          'langueg': _langueg,
+          'langueg': _resolveRequestLangueg(),
           'u_s': _uS,
           's_n': _sN,
           'apname': appName,
@@ -807,7 +822,7 @@ class DelfanClient implements DelfanApiInterface {
           'c': origin,
           'select_dub': dub,
           'an': _an,
-          'langueg': _langueg,
+          'langueg': _resolveRequestLangueg(),
           'u_s': _uS,
           's_n': _sN,
           'is_movie': isMovie ? 'movie' : 'serie',
@@ -847,7 +862,7 @@ class DelfanClient implements DelfanApiInterface {
           'token': _config.token,
           'body': _body,
           'an': _an,
-          'langueg': _langueg,
+          'langueg': _resolveRequestLangueg(),
           'u_s': _uS,
           's_n': _sN,
           'apname': appName,
@@ -884,7 +899,7 @@ class DelfanClient implements DelfanApiInterface {
           'year_from': query.yearFrom,
           'year_to': query.yearTo,
           'an': _an,
-          'langueg': _langueg,
+          'langueg': _resolveRequestLangueg(),
           'u_s': _uS,
           's_n': _sN,
           'StateSerie': query.stateSerie,
@@ -925,7 +940,7 @@ class DelfanClient implements DelfanApiInterface {
           'body': _body,
           'video_id': cleanId,
           'an': _an,
-          'langueg': _langueg,
+          'langueg': _resolveRequestLangueg(),
           'u_s': _uS,
           's_n': _sN,
           'apname': appName,
@@ -955,7 +970,7 @@ class DelfanClient implements DelfanApiInterface {
           'id': cleanId,
           'body': _body,
           'an': _an,
-          'langueg': _langueg,
+          'langueg': _resolveRequestLangueg(),
           'u_s': _uS,
           's_n': _sN,
           'is_mobile': '1',
@@ -1087,7 +1102,7 @@ class DelfanClient implements DelfanApiInterface {
           'user_name': _config.userName,
           'token': _config.token,
           'body': _body,
-          'langueg': _langueg,
+          'langueg': _resolveRequestLangueg(),
           'apname': appName,
         });
       }

@@ -157,6 +157,11 @@ class AppStrings {
   String get preferencesSection =>
       tr('Preferences & Player', 'تنظیمات زبان و پلیر');
   String get uiLanguage => tr('Interface Language', 'زبان رابط کاربری');
+  String get catalogTitleLanguageLabel =>
+      tr('Movie & Series Titles', 'زبان عناوین فیلم و سریال');
+  String get titleLangAuto => tr('Auto', 'خودکار');
+  String get titleLangFa => 'فارسی';
+  String get titleLangEn => 'English';
   String get catalogTitleLanguage =>
       tr('Catalog Title Language', 'زبان عناوین فیلم و سریال');
   String get defaultPlayerLabel => tr('Default Player', 'پلیر پیش‌فرض');

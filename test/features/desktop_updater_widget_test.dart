@@ -145,7 +145,17 @@ void main() {
       await tester.pumpAndSettle();
 
       final installBtn = find.byKey(const ValueKey('settings_install_update_btn'));
-      await tester.ensureVisible(installBtn);
+      final settingsScrollable = find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        installBtn,
+        300,
+        scrollable: settingsScrollable,
+      );
       await tester.pumpAndSettle();
       await tester.tap(installBtn);
       await tester.pump();

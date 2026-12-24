@@ -200,6 +200,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
       },
     );
 
+    final titleLanguageSelector = SegmentedButton<String>(
+      key: const ValueKey('settings_title_language_selector'),
+      segments: [
+        ButtonSegment(value: 'auto', label: Text(strings.titleLangAuto)),
+        ButtonSegment(value: 'fa', label: Text(strings.titleLangFa)),
+        ButtonSegment(value: 'en', label: Text(strings.titleLangEn)),
+      ],
+      selected: <String>{cfg.titleLanguage},
+      onSelectionChanged: (sel) {
+        if (sel.first != cfg.titleLanguage) {
+          controller.setTitleLanguagePreference(sel.first);
+        }
+      },
+    );
+
     return ListView(
       padding: EdgeInsets.all(pad),
       children: [
@@ -234,13 +249,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Text(strings.uiLanguage),
                 const SizedBox(height: 10),
                 uiLanguageSelector,
-              ] else
+                const SizedBox(height: 14),
+                Text(strings.catalogTitleLanguageLabel),
+                const SizedBox(height: 10),
+                titleLanguageSelector,
+              ] else ...[
                 Row(
                   children: [
                     Expanded(child: Text(strings.uiLanguage)),
                     uiLanguageSelector,
                   ],
                 ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(child: Text(strings.catalogTitleLanguageLabel)),
+                    titleLanguageSelector,
+                  ],
+                ),
+              ],
               if (controller.supportsVlcPlayer ||
                   controller.supportsDesktopExternalPlayers) ...[
                 const SizedBox(height: 16),

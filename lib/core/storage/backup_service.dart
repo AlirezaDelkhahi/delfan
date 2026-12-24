@@ -34,6 +34,7 @@ class DelfanBackupService {
   static const String defaultBackupFileName = 'delfan-backup.json';
 
   static const Set<String> _validLocales = <String>{'fa', 'en'};
+  static const Set<String> _validTitleLanguages = <String>{'auto', 'fa', 'en'};
   static const Set<String> _validPlayers = <String>{
     'builtin',
     'vlc',
@@ -72,6 +73,7 @@ class DelfanBackupService {
       'exported_at': DateTime.now().toUtc().toIso8601String(),
       'preferences': <String, dynamic>{
         'ui_locale': config.uiLocale,
+        'title_language': config.titleLanguage,
         'default_player': config.defaultPlayer,
         'preferred_quality': config.preferredQuality,
         'preferred_track': config.preferredTrack,
@@ -208,6 +210,8 @@ class DelfanBackupService {
       final prefs = Map<String, dynamic>.from(rawPrefs);
       final uiLocale =
           (prefs['ui_locale'] ?? '').toString().trim().toLowerCase();
+      final titleLanguage =
+          (prefs['title_language'] ?? '').toString().trim().toLowerCase();
       final defaultPlayer =
           (prefs['default_player'] ?? '').toString().trim().toLowerCase();
       final preferredQuality =
@@ -219,6 +223,9 @@ class DelfanBackupService {
 
       final updated = current.copyWith(
         uiLocale: _validLocales.contains(uiLocale) ? uiLocale : null,
+        titleLanguage: _validTitleLanguages.contains(titleLanguage)
+            ? titleLanguage
+            : null,
         defaultPlayer:
             _validPlayers.contains(defaultPlayer) ? defaultPlayer : null,
         preferredQuality: _validQualities.contains(preferredQuality)
