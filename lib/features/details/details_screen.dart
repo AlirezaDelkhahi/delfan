@@ -259,11 +259,12 @@ class DetailsScreen extends StatelessWidget {
                     ),
                     if (details.description.isNotEmpty) ...[
                       const SizedBox(height: 14),
-                      Text(
-                        details.description,
+                      _BiDiTextBlock(
+                        key: const ValueKey('details_description_block'),
+                        text: details.description,
                         style: const TextStyle(
                           fontSize: 13.5,
-                          height: 1.55,
+                          height: 1.6,
                           color: DelfanColors.textSecondary,
                         ),
                       ),
@@ -300,11 +301,12 @@ class DetailsScreen extends StatelessWidget {
                           badgesWrap,
                           if (details.description.isNotEmpty) ...[
                             const SizedBox(height: 14),
-                            Text(
-                              details.description,
+                            _BiDiTextBlock(
+                              key: const ValueKey('details_description_block'),
+                              text: details.description,
                               style: const TextStyle(
                                 fontSize: 14,
-                                height: 1.55,
+                                height: 1.6,
                                 color: DelfanColors.textSecondary,
                               ),
                             ),
@@ -1017,6 +1019,92 @@ class _LinkRowTile extends StatelessWidget {
   }
 }
 
+class _BiDiTextBlock extends StatelessWidget {
+  const _BiDiTextBlock({
+    super.key,
+    required this.text,
+    required this.style,
+  });
+
+  final String text;
+  final TextStyle style;
+
+  static final RegExp _strongRtlRegex = RegExp(
+    r'[\u0590-\u08FF\uFB1D-\uFDFD\uFE70-\uFEFC]',
+  );
+  static final RegExp _strongLtrRegex = RegExp(r'[A-Za-z\u00C0-\u024F]');
+
+  TextDirection _detectLineDirection(String line, TextDirection fallback) {
+    final rtlMatch = _strongRtlRegex.firstMatch(line);
+    final ltrMatch = _strongLtrRegex.firstMatch(line);
+    if (rtlMatch == null && ltrMatch == null) {
+      return fallback;
+    }
+    if (rtlMatch == null) {
+      return TextDirection.ltr;
+    }
+    if (ltrMatch == null) {
+      return TextDirection.rtl;
+    }
+    return rtlMatch.start < ltrMatch.start
+        ? TextDirection.rtl
+        : TextDirection.ltr;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Directionality.of(context);
+    final rawLines = text
+        .replaceAll('\r\n', '\n')
+        .replaceAll('\r', '\n')
+        .split('\n')
+        .map((line) => line.trim())
+        .toList();
+
+    while (rawLines.isNotEmpty && rawLines.first.isEmpty) {
+      rawLines.removeAt(0);
+    }
+    while (rawLines.isNotEmpty && rawLines.last.isEmpty) {
+      rawLines.removeLast();
+    }
+    if (rawLines.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final children = <Widget>[];
+    var prevWasBlank = false;
+    for (final line in rawLines) {
+      if (line.isEmpty) {
+        if (!prevWasBlank && children.isNotEmpty) {
+          children.add(const SizedBox(height: 10));
+          prevWasBlank = true;
+        }
+        continue;
+      }
+      if (children.isNotEmpty && !prevWasBlank) {
+        children.add(const SizedBox(height: 4));
+      }
+      prevWasBlank = false;
+      children.add(
+        Text(
+          line,
+          textDirection: _detectLineDirection(line, fallback),
+          textAlign: TextAlign.start,
+          style: style,
+        ),
+      );
+    }
+
+    return SizedBox(
+      width: double.infinity,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    );
+  }
+}
+
 class _CommentsSection extends StatefulWidget {
   const _CommentsSection({
     super.key,
@@ -1137,8 +1225,8 @@ class _CommentsSectionState extends State<_CommentsSection> {
                 label: Text(widget.strings.spoilerWarning),
               )
             else
-              Text(
-                item.comment,
+              _BiDiTextBlock(
+                text: item.comment,
                 style: const TextStyle(
                   fontSize: 13.5,
                   height: 1.55,
@@ -1171,8 +1259,8 @@ class _CommentsSectionState extends State<_CommentsSection> {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    item.adminReply,
+                  _BiDiTextBlock(
+                    text: item.adminReply,
                     style: const TextStyle(
                       fontSize: 13,
                       height: 1.5,

@@ -6,7 +6,6 @@ import 'package:provider/provider.dart';
 
 import '../../core/l10n/app_strings.dart';
 import '../../core/theme/delfan_theme.dart';
-import '../auth/login_dialog.dart';
 import '../shell/app_state_controller.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -180,13 +179,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final controller = context.watch<AppStateController>();
     final strings = controller.strings;
-    final session = controller.session;
     final cfg = controller.config;
 
-    final isLoggedIn = session?.loggedIn == true;
-    final activeTitleLang =
-        (session?.languegTitleMovies ?? 'Fa').trim().toLowerCase();
-    final isCatalogEn = activeTitleLang == 'en';
     final typedCustomPath = _customPathCtrl.text.trim();
     final isCompact = MediaQuery.sizeOf(context).width < 600;
     final pad = isCompact ? 16.0 : 24.0;
@@ -205,41 +199,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       },
     );
 
-    final catalogTitleLanguageControls = Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        if (!isCatalogEn)
-          FilledButton.tonal(
-            onPressed: isLoggedIn
-                ? () => controller.changeCatalogTitleLanguage('Fa')
-                : null,
-            child: const Text('فارسی (Fa)'),
-          )
-        else
-          OutlinedButton(
-            onPressed: isLoggedIn
-                ? () => controller.changeCatalogTitleLanguage('Fa')
-                : null,
-            child: const Text('فارسی (Fa)'),
-          ),
-        if (isCatalogEn)
-          FilledButton.tonal(
-            onPressed: isLoggedIn
-                ? () => controller.changeCatalogTitleLanguage('EN')
-                : null,
-            child: const Text('English (EN)'),
-          )
-        else
-          OutlinedButton(
-            onPressed: isLoggedIn
-                ? () => controller.changeCatalogTitleLanguage('EN')
-                : null,
-            child: const Text('English (EN)'),
-          ),
-      ],
-    );
-
     return ListView(
       padding: EdgeInsets.all(pad),
       children: [
@@ -248,103 +207,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           style: TextStyle(
             fontSize: isCompact ? 20 : 24,
             fontWeight: FontWeight.w800,
-          ),
-        ),
-        const SizedBox(height: 16),
-        // Account card
-        Container(
-          padding: EdgeInsets.all(cardPad),
-          decoration: BoxDecoration(
-            color: DelfanColors.card,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: DelfanColors.border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                strings.accountSection,
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                strings.accountOptionalHint,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  height: 1.45,
-                  color: DelfanColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Icon(
-                    isLoggedIn
-                        ? Icons.verified_user_rounded
-                        : Icons.person_outline_rounded,
-                    color: session?.isVip == true
-                        ? DelfanColors.accentAmber
-                        : DelfanColors.textSecondary,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      isLoggedIn
-                          ? '${session!.name.isNotEmpty ? session.name : session.userName} '
-                              '(${session.isVip ? strings.vipBadge : strings.freeAccountBadge})'
-                          : strings.guestBadge,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              if (session?.tosal.isNotEmpty == true) ...[
-                const SizedBox(height: 8),
-                Text(
-                  '${strings.subscriptionExpiry}: ${session!.tosal}',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: DelfanColors.textSecondary,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  if (isLoggedIn) ...[
-                    FilledButton.tonalIcon(
-                      onPressed: controller.refreshAccount,
-                      icon: const Icon(Icons.sync_rounded),
-                      label: Text(strings.refreshAccount),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: controller.logout,
-                      icon: const Icon(Icons.logout_rounded),
-                      label: Text(strings.logout),
-                    ),
-                  ] else
-                    FilledButton.icon(
-                      key: const ValueKey('settings_login_btn'),
-                      onPressed: () {
-                        showDialog<bool>(
-                          context: context,
-                          builder: (_) => const LoginDialog(),
-                        );
-                      },
-                      icon: const Icon(Icons.login_rounded),
-                      label: Text(strings.login),
-                    ),
-                ],
-              ),
-            ],
           ),
         ),
         const SizedBox(height: 16),
@@ -376,18 +238,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   children: [
                     Expanded(child: Text(strings.uiLanguage)),
                     uiLanguageSelector,
-                  ],
-                ),
-              const SizedBox(height: 16),
-              if (isCompact) ...[
-                Text(strings.catalogTitleLanguage),
-                const SizedBox(height: 10),
-                catalogTitleLanguageControls,
-              ] else
-                Row(
-                  children: [
-                    Expanded(child: Text(strings.catalogTitleLanguage)),
-                    catalogTitleLanguageControls,
                   ],
                 ),
               if (controller.supportsVlcPlayer ||

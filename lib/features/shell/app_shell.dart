@@ -267,23 +267,6 @@ class _AppShellState extends State<AppShell> {
                         icon: const Icon(Icons.translate_rounded, size: 16),
                         label: Text(controller.isPersian ? 'EN' : 'فا'),
                       ),
-                      // Account button (only shown when signed in; optional VIP lives in Settings)
-                      if (controller.session?.loggedIn == true) ...[
-                        const SizedBox(width: 10),
-                        FilledButton.tonalIcon(
-                          key: const ValueKey('topbar_account_btn'),
-                          onPressed: () =>
-                              controller.selectSection(AppSection.settings),
-                          icon: Icon(
-                            Icons.person_rounded,
-                            size: 16,
-                            color: controller.session?.isVip == true
-                                ? DelfanColors.accentAmber
-                                : null,
-                          ),
-                          label: Text(_accountDisplayName(controller)),
-                        ),
-                      ],
                     ],
                   ),
                 ),
@@ -395,43 +378,6 @@ class _AppShellState extends State<AppShell> {
               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
             ),
           ),
-          if (controller.session?.loggedIn == true) ...[
-            const SizedBox(width: 6),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 112),
-              child: FilledButton.tonal(
-                key: const ValueKey('topbar_account_btn'),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 32),
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                onPressed: () => controller.selectSection(AppSection.settings),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.person_rounded,
-                      size: 15,
-                      color: controller.session?.isVip == true
-                          ? DelfanColors.accentAmber
-                          : null,
-                    ),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        _accountDisplayName(controller),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        softWrap: false,
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
           if (!isSettingsTopLevel)
             IconButton(
               key: const ValueKey('mobile_settings_btn'),
@@ -534,11 +480,6 @@ class _AppShellState extends State<AppShell> {
             : DelfanColors.success,
       ),
     );
-  }
-
-  String _accountDisplayName(AppStateController controller) {
-    final s = controller.session!;
-    return s.name.isNotEmpty ? s.name : s.userName;
   }
 
   Future<void> _openUpdateAction(

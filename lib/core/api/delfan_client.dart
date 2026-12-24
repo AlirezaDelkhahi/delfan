@@ -14,6 +14,7 @@ import 'models/media_item.dart';
 import 'models/search_query.dart';
 import 'models/vitrin_data.dart';
 import 'protocol.dart';
+import 'text_cleaner.dart';
 
 class DelfanClient implements DelfanApiInterface {
   DelfanClient({
@@ -1052,7 +1053,7 @@ class DelfanClient implements DelfanApiInterface {
         imdb: resolvedImdb,
         genre: (detail['genre'] ?? '').toString(),
         country: (detail['country'] ?? '').toString(),
-        description: (detail['description'] ?? '').toString(),
+        description: cleanHtmlText((detail['description'] ?? '').toString()),
         thumbnailUrl: (detail['thumbnail_url'] ?? '').toString(),
         trailerUrl: (detail['trailer_url'] ?? '').toString(),
         stateSerie: (detail['state_serie'] ?? '').toString(),

@@ -201,12 +201,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.isPersian, isFalse);
 
-      // Navigate to Settings and verify custom executable validation via interface
-      await tester.tap(find.byKey(const ValueKey('topbar_account_btn')));
+      // Navigate to Settings and verify no account UI is shown and custom executable validation works
+      await tester.tap(find.text('Settings').first);
       await tester.pumpAndSettle();
 
       expect(controller.currentSection, AppSection.settings);
-      expect(find.text('Optional VIP Account'), findsOneWidget);
+      expect(find.text('Optional VIP Account'), findsNothing);
+      expect(find.byKey(const ValueKey('topbar_account_btn')), findsNothing);
+      expect(find.text('Preferences & Player'), findsOneWidget);
       final settingsScrollable = find
           .descendant(
             of: find.byType(SettingsScreen),

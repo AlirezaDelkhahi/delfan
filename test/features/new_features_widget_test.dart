@@ -65,6 +65,11 @@ class _GuestFeatureApi extends StubApi {
       return const VideoDetails(
         videoId: 's200',
         title: 'Guest Series',
+        description:
+            'نام اصلی : The Lord of the Rings: The Return of the King\n'
+            'بازیگران : Robert Downey Jr., Pedro Pascal, Chris Hemsworth\n'
+            'خلاصه داستان : قهرمانان باید متحد شوند\n'
+            'Literal <br> kept once',
         isMovie: false,
         cdn: CdnRewriteParts(),
         seasons: [
@@ -264,9 +269,22 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('recent_searches_bar')), findsNothing);
 
-      // Open series Details: verify Mark Season Watched, Spoiler reveal & Admin Reply.
+      // Open series Details: verify no double-cleaning, first-strong Persian RTL metadata lines, Mark Season Watched, Spoiler reveal & Admin Reply.
       await controller.openDetails('s200');
       await tester.pumpAndSettle();
+      expect(find.text('Literal <br> kept once'), findsOneWidget);
+      final longEnMeta = tester.widget<Text>(
+        find.text('نام اصلی : The Lord of the Rings: The Return of the King'),
+      );
+      expect(longEnMeta.textDirection, TextDirection.rtl);
+      final castMeta = tester.widget<Text>(
+        find.text('بازیگران : Robert Downey Jr., Pedro Pascal, Chris Hemsworth'),
+      );
+      expect(castMeta.textDirection, TextDirection.rtl);
+      final descLine = tester.widget<Text>(
+        find.text('خلاصه داستان : قهرمانان باید متحد شوند'),
+      );
+      expect(descLine.textDirection, TextDirection.rtl);
       await tester.tap(find.byKey(const ValueKey('season_toggle_watched_btn')));
       await tester.pumpAndSettle();
       expect(controller.isLinkWatched('s200', 'ep1'), isTrue);

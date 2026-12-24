@@ -586,7 +586,7 @@ void main() {
     );
 
     testWidgets(
-      'LoginDialog fits 360x740 cleanly with error message and no overflow',
+      'Settings fits 360x740 cleanly with no Account or Sign In UI and no overflow',
       (WidgetTester tester) async {
         await tester.binding.setSurfaceSize(const Size(360, 740));
         addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -610,12 +610,10 @@ void main() {
 
         await tester.tap(find.byKey(const ValueKey('mobile_settings_btn')));
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('settings_login_btn')));
-        await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('login_phone_field')), findsOneWidget);
 
-        await tester.tap(find.byKey(const ValueKey('login_submit_btn')));
-        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('settings_login_btn')), findsNothing);
+        expect(find.byKey(const ValueKey('topbar_account_btn')), findsNothing);
+        expect(find.text('Optional VIP Account'), findsNothing);
 
         _assertNoFlutterErrors(tester);
       },

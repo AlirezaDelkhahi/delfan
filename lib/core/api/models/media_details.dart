@@ -1,3 +1,4 @@
+import '../text_cleaner.dart';
 import 'media_item.dart';
 
 class CdnRewriteParts {
@@ -117,9 +118,9 @@ class CommentItem {
     return CommentItem(
       id: pick(const ['id']),
       name: pick(const ['name_user', 'name']),
-      comment: pick(const ['des', 'comment_des', 'comment']),
+      comment: cleanHtmlText(pick(const ['des', 'comment_des', 'comment'])),
       date: pick(const ['sal', 'date']),
-      adminReply: pick(const ['des_admin', 'admin_reply']),
+      adminReply: cleanHtmlText(pick(const ['des_admin', 'admin_reply'])),
       isSpoiler: !falsySpoiler.contains(rawSpoiler),
     );
   }
