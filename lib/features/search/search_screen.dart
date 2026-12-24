@@ -20,6 +20,9 @@ class _SearchScreenState extends State<SearchScreen> {
   late final TextEditingController _yearToCtrl;
   late final TextEditingController _imdbCtrl;
   String _lastObservedControllerQuery = '';
+  String _lastObservedYearFrom = '';
+  String _lastObservedYearTo = '';
+  String _lastObservedImdb = '';
   bool _showFilters = true;
   bool _didInitFilters = false;
 
@@ -29,6 +32,9 @@ class _SearchScreenState extends State<SearchScreen> {
     _controller = context.read<AppStateController>();
     final q = _controller.searchQuery;
     _lastObservedControllerQuery = q.query;
+    _lastObservedYearFrom = q.yearFrom;
+    _lastObservedYearTo = q.yearTo;
+    _lastObservedImdb = q.imdb;
     _queryCtrl = TextEditingController(text: q.query);
     _yearFromCtrl = TextEditingController(text: q.yearFrom);
     _yearToCtrl = TextEditingController(text: q.yearTo);
@@ -45,16 +51,32 @@ class _SearchScreenState extends State<SearchScreen> {
     }
   }
 
+  void _syncCtrl(TextEditingController ctrl, String next) {
+    if (ctrl.text != next) {
+      ctrl.value = TextEditingValue(
+        text: next,
+        selection: TextSelection.collapsed(offset: next.length),
+      );
+    }
+  }
+
   void _onControllerChanged() {
-    final next = _controller.searchQuery.query;
-    if (next != _lastObservedControllerQuery) {
-      _lastObservedControllerQuery = next;
-      if (_queryCtrl.text != next) {
-        _queryCtrl.value = TextEditingValue(
-          text: next,
-          selection: TextSelection.collapsed(offset: next.length),
-        );
-      }
+    final q = _controller.searchQuery;
+    if (q.query != _lastObservedControllerQuery) {
+      _lastObservedControllerQuery = q.query;
+      _syncCtrl(_queryCtrl, q.query);
+    }
+    if (q.yearFrom != _lastObservedYearFrom) {
+      _lastObservedYearFrom = q.yearFrom;
+      _syncCtrl(_yearFromCtrl, q.yearFrom);
+    }
+    if (q.yearTo != _lastObservedYearTo) {
+      _lastObservedYearTo = q.yearTo;
+      _syncCtrl(_yearToCtrl, q.yearTo);
+    }
+    if (q.imdb != _lastObservedImdb) {
+      _lastObservedImdb = q.imdb;
+      _syncCtrl(_imdbCtrl, q.imdb);
     }
   }
 
@@ -116,13 +138,19 @@ class _SearchScreenState extends State<SearchScreen> {
 
     void submitSearch() {
       final clean = _queryCtrl.text.trim();
+      final yearFrom = _yearFromCtrl.text.trim();
+      final yearTo = _yearToCtrl.text.trim();
+      final imdb = _imdbCtrl.text.trim();
       _lastObservedControllerQuery = clean;
+      _lastObservedYearFrom = yearFrom;
+      _lastObservedYearTo = yearTo;
+      _lastObservedImdb = imdb;
       controller.updateSearchQuery(
         q.copyWith(
           query: clean,
-          yearFrom: _yearFromCtrl.text.trim(),
-          yearTo: _yearToCtrl.text.trim(),
-          imdb: _imdbCtrl.text.trim(),
+          yearFrom: yearFrom,
+          yearTo: yearTo,
+          imdb: imdb,
         ),
       );
       controller.runSearch(reset: true);
@@ -578,6 +606,34 @@ class _SearchScreenState extends State<SearchScreen> {
                     )
                   : CustomScrollView(
                       slivers: [
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 6),
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                OutlinedButton.icon(
+                                  key: const ValueKey('search_surprise_btn'),
+                                  style: OutlinedButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 8,
+                                    ),
+                                  ),
+                                  onPressed: controller.surpriseMeFromSearch,
+                                  icon: const Icon(
+                                    Icons.casino_outlined,
+                                    size: 18,
+                                  ),
+                                  label: Text(strings.pickForMe),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                         SliverPadding(
                           padding: EdgeInsets.symmetric(
                             horizontal: hPad,

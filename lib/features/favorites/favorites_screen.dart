@@ -81,14 +81,37 @@ class FavoritesScreen extends StatelessWidget {
                   Expanded(
                     child: Text(
                       strings.navFavorites,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: isCompact ? 20 : 22,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                   ),
+                  if (items.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    FilledButton.tonalIcon(
+                      key: const ValueKey('library_surprise_btn'),
+                      style: FilledButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: isCompact ? 10 : 14,
+                          vertical: 8,
+                        ),
+                      ),
+                      onPressed: controller.surpriseMeFromLibrary,
+                      icon: const Icon(Icons.casino_outlined, size: 18),
+                      label: Text(
+                        strings.pickForMe,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
                   if (showServerPaging)
                     IconButton(
+                      visualDensity: isCompact ? VisualDensity.compact : null,
                       onPressed: () => controller.loadFavorites(reset: true),
                       icon: const Icon(Icons.refresh_rounded),
                     ),
@@ -160,6 +183,19 @@ class FavoritesScreen extends StatelessWidget {
                           delegate: SliverChildBuilderDelegate(
                             (context, index) {
                               final item = items[index];
+                              var progressLabel = '';
+                              if (item.isMovie == false) {
+                                final progress = controller.getSeriesProgress(
+                                  item.videoId,
+                                );
+                                if (progress.watched > 0) {
+                                  progressLabel = progress.total > 0
+                                      ? '${progress.watched}/${progress.total}'
+                                      : strings.watchedCountShort(
+                                          progress.watched,
+                                        );
+                                }
+                              }
                               return MediaPosterCard(
                                 item: item,
                                 isFavorite: controller.isFavorite(item.videoId),
@@ -168,6 +204,7 @@ class FavoritesScreen extends StatelessWidget {
                                   item.videoId,
                                 ),
                                 watchedLabel: strings.watchedTag,
+                                progressLabel: progressLabel,
                                 onTap: () => controller.openDetails(
                                   item.videoId,
                                 ),

@@ -69,6 +69,7 @@ class HomeScreen extends StatelessWidget {
             homeMsg: vitrin.homeMsg,
             isCompact: isCompact,
             onViewDetails: () => controller.openDetails(heroItem.videoId),
+            onSurpriseMe: controller.surpriseMeFromHome,
           ),
           SizedBox(height: sectionGap),
         ],
@@ -94,6 +95,19 @@ class HomeScreen extends StatelessWidget {
                 );
               },
             ),
+          ),
+          SizedBox(height: sectionGap),
+        ],
+        if (controller.watchlistUpdatedSeries.isNotEmpty) ...[
+          _NewEpisodesShelf(
+            key: const ValueKey('home_new_episodes_shelf'),
+            title: strings.newEpisodesInLibrary,
+            badgeLabel: strings.newEpisodeBadge,
+            dismissTooltip: strings.dismissLabel,
+            items: controller.watchlistUpdatedSeries,
+            isCompact: isCompact,
+            onOpenDetails: controller.openDetails,
+            onDismiss: controller.dismissEpisodeAlert,
           ),
           SizedBox(height: sectionGap),
         ],
@@ -170,12 +184,14 @@ class _HeroBanner extends StatelessWidget {
     required this.homeMsg,
     required this.isCompact,
     required this.onViewDetails,
+    required this.onSurpriseMe,
   });
 
   final MediaItem item;
   final String homeMsg;
   final bool isCompact;
   final VoidCallback onViewDetails;
+  final VoidCallback onSurpriseMe;
 
   @override
   Widget build(BuildContext context) {
@@ -249,10 +265,22 @@ class _HeroBanner extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 14),
-                FilledButton.icon(
-                  onPressed: onViewDetails,
-                  icon: const Icon(Icons.info_outline_rounded),
-                  label: Text(strings.viewDetails),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: onViewDetails,
+                      icon: const Icon(Icons.info_outline_rounded),
+                      label: Text(strings.viewDetails),
+                    ),
+                    OutlinedButton.icon(
+                      key: const ValueKey('home_surprise_btn'),
+                      onPressed: onSurpriseMe,
+                      icon: const Icon(Icons.casino_outlined),
+                      label: Text(strings.pickForMe),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -282,6 +310,156 @@ class _HeroBanner extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+class _NewEpisodesShelf extends StatelessWidget {
+  const _NewEpisodesShelf({
+    super.key,
+    required this.title,
+    required this.badgeLabel,
+    required this.dismissTooltip,
+    required this.items,
+    required this.isCompact,
+    required this.onOpenDetails,
+    required this.onDismiss,
+  });
+
+  final String title;
+  final String badgeLabel;
+  final String dismissTooltip;
+  final List<MediaItem> items;
+  final bool isCompact;
+  final void Function(String videoId) onOpenDetails;
+  final void Function(String videoId) onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: DelfanColors.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 98,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: items.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 14),
+            itemBuilder: (context, index) {
+              final item = items[index];
+              return Container(
+                width: isCompact ? 220 : 250,
+                decoration: BoxDecoration(
+                  color: DelfanColors.card,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: DelfanColors.accentAmber.withValues(alpha: 0.45),
+                  ),
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => onOpenDetails(item.videoId),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: DelfanColors.accentAmber.withValues(
+                                      alpha: 0.16,
+                                    ),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.fiber_new_rounded,
+                                        size: 14,
+                                        color: DelfanColors.accentAmber,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Flexible(
+                                        child: Text(
+                                          badgeLabel,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w700,
+                                            color: DelfanColors.accentAmber,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            IconButton(
+                              key: ValueKey(
+                                'dismiss_episode_alert_${item.videoId}',
+                              ),
+                              tooltip: dismissTooltip,
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 24,
+                                minHeight: 24,
+                              ),
+                              iconSize: 16,
+                              onPressed: () => onDismiss(item.videoId),
+                              icon: const Icon(
+                                Icons.close_rounded,
+                                color: DelfanColors.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          item.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                            color: DelfanColors.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }

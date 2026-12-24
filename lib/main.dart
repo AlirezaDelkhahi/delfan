@@ -8,6 +8,7 @@ import 'app.dart';
 import 'core/api/delfan_client.dart';
 import 'core/api/delfan_exceptions.dart';
 import 'core/player/external_player_launcher.dart';
+import 'core/player/stream_url_resolver.dart';
 import 'core/storage/config_store.dart';
 import 'core/storage/history_store.dart';
 import 'core/storage/library_store.dart';
@@ -59,6 +60,7 @@ Future<void> main() async {
     externalPlayer: externalPlayer,
     updateChecker: updateChecker,
     externalUrlLauncher: externalUrlLauncher,
+    streamUrlResolver: resolveFinalStreamUrl,
     configFilePath: paths.configPath,
     initialWarning: startupWarning,
   )..initialize();

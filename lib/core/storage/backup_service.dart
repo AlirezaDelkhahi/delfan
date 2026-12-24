@@ -80,6 +80,7 @@ class DelfanBackupService {
       'saved': libraryStore.loadSaved().map((e) => e.toJson()).toList(),
       'liked': libraryStore.loadLiked().map((e) => e.toJson()).toList(),
       'recent_searches': libraryStore.loadRecentSearches(),
+      'series_episode_counts': libraryStore.loadAllSeriesEpisodeCounts(),
       'continue_watching':
           historyStore.loadContinueWatching().map((e) => e.toJson()).toList(),
       'watched_links': watched.map(
@@ -137,12 +138,15 @@ class DelfanBackupService {
     final incomingSaved = _parseMediaList(map['saved']);
     final incomingLiked = _parseMediaList(map['liked']);
     final incomingSearches = _parseStringList(map['recent_searches']);
+    final incomingEpisodeCounts =
+        _parseSeriesEpisodeCounts(map['series_episode_counts']);
     final incomingContinue = _parseContinueWatching(map['continue_watching']);
     final incomingWatched = _parseWatchedLinks(map['watched_links']);
 
     final List<MediaItem> finalSaved;
     final List<MediaItem> finalLiked;
     final List<String> finalSearches;
+    final Map<String, int> finalEpisodeCounts;
     final List<WatchProgressEntry> finalContinue;
     final Map<String, Set<String>> finalWatched;
 
@@ -154,6 +158,18 @@ class DelfanBackupService {
         incomingSearches,
         maxItems: 8,
       );
+      finalEpisodeCounts = <String, int>{
+        ...libraryStore.loadAllSeriesEpisodeCounts(),
+      };
+      incomingEpisodeCounts.forEach((k, v) {
+        final prev = finalEpisodeCounts[k];
+        if (prev == null || v > prev) {
+          finalEpisodeCounts[k] = v;
+        }
+      });
+      while (finalEpisodeCounts.length > 1000) {
+        finalEpisodeCounts.remove(finalEpisodeCounts.keys.first);
+      }
       finalContinue = _mergeContinueWatching(
         historyStore.loadContinueWatching(),
         incomingContinue,
@@ -169,6 +185,7 @@ class DelfanBackupService {
       finalSaved = incomingSaved;
       finalLiked = incomingLiked;
       finalSearches = incomingSearches.take(8).toList();
+      finalEpisodeCounts = incomingEpisodeCounts;
       finalContinue = incomingContinue;
       finalWatched = incomingWatched;
     }
@@ -177,6 +194,7 @@ class DelfanBackupService {
       saved: finalSaved,
       liked: finalLiked,
       recentSearches: finalSearches,
+      seriesEpisodeCounts: finalEpisodeCounts,
     );
     historyStore.replaceAll(
       continueWatching: finalContinue,
@@ -295,6 +313,28 @@ class DelfanBackupService {
     }
     result.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     return result.take(40).toList();
+  }
+
+  Map<String, int> _parseSeriesEpisodeCounts(Object? raw) {
+    final result = <String, int>{};
+    if (raw is! Map) return result;
+    for (final entry in raw.entries) {
+      final cleanId = entry.key.toString().trim();
+      final rawVal = entry.value;
+      final count = rawVal is int
+          ? rawVal
+          : (rawVal is String ? int.tryParse(rawVal.trim()) : null);
+      if (cleanId.isNotEmpty && count != null && count > 0) {
+        final prev = result[cleanId];
+        if (prev == null && result.length >= 1000) {
+          break;
+        }
+        if (prev == null || count > prev) {
+          result[cleanId] = count;
+        }
+      }
+    }
+    return result;
   }
 
   Map<String, Set<String>> _parseWatchedLinks(Object? raw) {

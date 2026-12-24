@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io' show Platform;
+import 'dart:math' show Random;
 
 import 'package:flutter/foundation.dart';
 
@@ -13,8 +14,11 @@ import '../../core/api/models/search_query.dart';
 import '../../core/api/models/vitrin_data.dart';
 import '../../core/api/protocol.dart';
 import '../../core/l10n/app_strings.dart';
+import '../../core/player/details_tags.dart';
+import '../../core/player/download_handoff.dart';
 import '../../core/player/external_player_interface.dart';
 import '../../core/player/link_preference.dart';
+import '../../core/player/stream_url_resolver.dart';
 import '../../core/storage/backup_service.dart';
 import '../../core/storage/config_store.dart';
 import '../../core/storage/config_store_interface.dart';
@@ -77,6 +81,7 @@ class AppStateController extends ChangeNotifier {
     LibraryStoreInterface? libraryStore,
     UpdateCheckerInterface? updateChecker,
     ExternalUrlLauncherInterface? externalUrlLauncher,
+    StreamUrlResolver? streamUrlResolver,
     String? configFilePath,
     String? initialWarning,
     bool? supportsExternalPlayers,
@@ -90,6 +95,7 @@ class AppStateController extends ChangeNotifier {
        _updateChecker = updateChecker ?? const NoopUpdateChecker(),
        _externalUrlLauncher =
            externalUrlLauncher ?? const PlatformExternalUrlLauncher(),
+       _streamUrlResolver = streamUrlResolver ?? _identityStreamUrlResolver,
        _configFilePath = configFilePath ?? defaultConfigFilePath(),
        _supportsVlcPlayer =
            supportsVlcPlayer ?? supportsExternalPlayers ?? (!Platform.isIOS),
@@ -111,7 +117,11 @@ class AppStateController extends ChangeNotifier {
   final ExternalPlayerInterface _externalPlayer;
   final UpdateCheckerInterface _updateChecker;
   final ExternalUrlLauncherInterface _externalUrlLauncher;
+  final StreamUrlResolver _streamUrlResolver;
   final String _configFilePath;
+  final Set<String> _dismissedEpisodeAlertIds = <String>{};
+
+  static Future<String> _identityStreamUrlResolver(String url) async => url;
   final DelfanBackupService _backupService = const DelfanBackupService();
   final bool _supportsVlcPlayer;
   final bool _supportsDesktopExternalPlayers;
@@ -260,6 +270,243 @@ class AppStateController extends ChangeNotifier {
   List<MediaItem> get savedItems => _savedItems;
   List<MediaItem> get likedItems => _mergedLikedItems();
   List<String> get recentSearches => _recentSearches;
+
+  List<MediaItem> get watchlistUpdatedSeries {
+    final updated = _vitrin?.updatedSerie ?? const <MediaItem>[];
+    if (updated.isEmpty ||
+        (_savedIds.isEmpty &&
+            _likedIds.isEmpty &&
+            _remoteFavoriteIds.isEmpty)) {
+      return const <MediaItem>[];
+    }
+    final seen = <String>{};
+    final result = <MediaItem>[];
+    for (final item in updated) {
+      final cleanId = item.videoId.trim();
+      if (cleanId.isEmpty || _dismissedEpisodeAlertIds.contains(cleanId)) {
+        continue;
+      }
+      final isTracked =
+          _savedIds.contains(cleanId) ||
+          _likedIds.contains(cleanId) ||
+          (_remoteFavoriteIds.contains(cleanId) &&
+              !_locallyUnlikedIds.contains(cleanId));
+      if (isTracked && seen.add(cleanId)) {
+        result.add(item);
+      }
+    }
+    return result;
+  }
+
+  void dismissEpisodeAlert(String videoId) {
+    final cleanId = videoId.trim();
+    if (cleanId.isEmpty) return;
+    if (_dismissedEpisodeAlertIds.add(cleanId)) {
+      notifyListeners();
+    }
+  }
+
+  MediaItem? pickRandomFrom(
+    List<MediaItem> pool, {
+    bool preferUnwatched = true,
+    Random? random,
+  }) {
+    final seen = <String>{};
+    final deduped = <MediaItem>[];
+    for (final item in pool) {
+      final cleanId = item.videoId.trim();
+      if (cleanId.isNotEmpty && seen.add(cleanId)) {
+        deduped.add(item);
+      }
+    }
+    if (deduped.isEmpty) return null;
+    final candidates = preferUnwatched
+        ? deduped.where((e) => !isMediaWatched(e.videoId.trim())).toList()
+        : deduped;
+    final source = candidates.isNotEmpty ? candidates : deduped;
+    final rng = random ?? Random();
+    return source[rng.nextInt(source.length)];
+  }
+
+  Future<MediaItem?> surpriseMeFromLibrary({Random? random}) async {
+    final picked = pickRandomFrom(filteredLibraryItems, random: random);
+    if (picked != null) {
+      await openDetails(picked.videoId);
+    }
+    return picked;
+  }
+
+  Future<MediaItem?> surpriseMeFromSearch({Random? random}) async {
+    final picked = pickRandomFrom(_searchResults, random: random);
+    if (picked != null) {
+      await openDetails(picked.videoId);
+    }
+    return picked;
+  }
+
+  Future<MediaItem?> surpriseMeFromHome({Random? random}) async {
+    final v = _vitrin;
+    if (v == null) return null;
+    final pool = <MediaItem>[
+      ...v.vige,
+      ...v.newMovies,
+      ...v.newSeries,
+      ...v.updatedSerie,
+      ...v.nostalgy,
+    ];
+    final picked = pickRandomFrom(pool, random: random);
+    if (picked != null) {
+      await openDetails(picked.videoId);
+    }
+    return picked;
+  }
+
+  Future<void> _navigateToSearchQuery(SearchQuery query) async {
+    _searchQuery = query.copyWith(page: 1);
+    _currentSection = AppSection.search;
+    _detailsReqId++;
+    _collectionReqId++;
+    _isLoadingDetails = false;
+    _isLoadingCollection = false;
+    _activeDetails = null;
+    _activeCollection = null;
+    _collectionItems = const [];
+    _collectionPage = 1;
+    _collectionIsEnd = false;
+    _activePlayback = null;
+    await runSearch(reset: true);
+  }
+
+  Future<void> searchByActor(String actorName) async {
+    final clean = actorName.trim();
+    if (clean.isEmpty) return;
+    await _navigateToSearchQuery(SearchQuery(query: clean));
+  }
+
+  Future<void> searchByGenreLabel(String label) async {
+    final clean = label.trim();
+    if (clean.isEmpty) return;
+    final id = matchGenreId(clean, _filterOptions.genres) ??
+        matchGenreId(clean, _vitrin?.genres ?? const []);
+    await _navigateToSearchQuery(
+      id != null ? SearchQuery(genre: id) : SearchQuery(query: clean),
+    );
+  }
+
+  Future<void> searchByCountryLabel(String label) async {
+    final clean = label.trim();
+    if (clean.isEmpty) return;
+    final id = matchCountryId(clean, _filterOptions.countries) ??
+        matchCountryId(clean, _vitrin?.countries ?? const []);
+    await _navigateToSearchQuery(
+      id != null ? SearchQuery(country: id) : SearchQuery(query: clean),
+    );
+  }
+
+  Future<bool> openImdbFor(String title, {String year = ''}) {
+    final url = buildImdbSearchUrl(title: title, year: year);
+    return _externalUrlLauncher.openImdbUrl(url);
+  }
+
+  ({int watched, int total}) getSeriesProgress(
+    String videoId, {
+    VideoDetails? detailsOverride,
+  }) {
+    final cleanId = videoId.trim();
+    if (cleanId.isEmpty) return (watched: 0, total: 0);
+    final details = detailsOverride ??
+        (_activeDetails?.videoId.trim() == cleanId ? _activeDetails : null);
+    if (details != null && !details.isMovie) {
+      var total = 0;
+      var watched = 0;
+      for (final season in details.seasons) {
+        for (final link in season.links) {
+          total++;
+          if (_historyStore.isLinkWatched(cleanId, link.id)) {
+            watched++;
+          }
+        }
+      }
+      return (watched: watched, total: total);
+    }
+    return (
+      watched: _historyStore.watchedLinksFor(cleanId).length,
+      total: _libraryStore.getSeriesEpisodeCount(cleanId) ?? 0,
+    );
+  }
+
+  ({int seasonIndex, String seasonTitle, MediaLink link})?
+      findNextUnwatchedEpisode(VideoDetails details) {
+    if (details.isMovie) return null;
+    final cleanId = details.videoId.trim();
+    for (var sIdx = 0; sIdx < details.seasons.length; sIdx++) {
+      final season = details.seasons[sIdx];
+      for (final link in season.links) {
+        if (!link.isOnlineDisabled &&
+            !_historyStore.isLinkWatched(cleanId, link.id)) {
+          return (
+            seasonIndex: sIdx,
+            seasonTitle: season.sessionTitle,
+            link: link,
+          );
+        }
+      }
+    }
+    return null;
+  }
+
+  Future<void> playNextUnwatchedEpisode() async {
+    final d = _activeDetails;
+    if (d == null || d.isMovie) return;
+    final next = findNextUnwatchedEpisode(d);
+    if (next == null) return;
+    _selectedSeasonIndex = next.seasonIndex;
+    _selectedLinkId = next.link.id;
+    notifyListeners();
+    await playWithDefaultPlayer(linkOverride: next.link);
+  }
+
+  Future<ResolvedDownloadInfo> resolveDirectDownloadLink(MediaLink link) async {
+    final d = _activeDetails;
+    if (d == null) {
+      throw const DelfanApiException('No active media details available.');
+    }
+    final rawUrl = resolvePlayUrl(
+      link,
+      d.cdn,
+      mode: 'mpp',
+      isLoggedIn: session?.loggedIn ?? false,
+      isVip: session?.isVip ?? false,
+    ).trim();
+    if (!isSafeExternalHttpUrl(rawUrl)) {
+      throw const DelfanApiException(
+        'Resolved download URL must be a valid HTTP or HTTPS URL.',
+      );
+    }
+    var directUrl = rawUrl;
+    try {
+      final resolved = (await _streamUrlResolver(rawUrl)).trim();
+      if (isSafeExternalHttpUrl(resolved)) {
+        directUrl = resolved;
+      }
+    } on Object {
+      // Fail open to raw play URL if redirect pre-resolution fails.
+    }
+    final filename = sanitizeDownloadFilename(
+      d.isMovie ? d.title : '${d.title}_${link.name}',
+      streamUrl: directUrl,
+    );
+    return ResolvedDownloadInfo(
+      directUrl: directUrl,
+      fallbackUrl: rawUrl,
+      filename: filename,
+      curlCommand: buildCurlDownloadCommand(directUrl, filename: filename),
+      aria2Command: buildAria2cDownloadCommand(directUrl, filename: filename),
+    );
+  }
+
+  Future<bool> openDownloadUrl(String url, {String? title}) =>
+      _externalUrlLauncher.openDownloadUrl(url, title: title);
 
   String get appVersion => _updateChecker.currentVersion;
   AppUpdateInfo? get latestReleaseInfo => _latestReleaseInfo;
@@ -1080,6 +1327,9 @@ class AppStateController extends ChangeNotifier {
     String? preferredLinkId,
   }) {
     final cleanId = details.videoId.trim();
+    if (cleanId.isNotEmpty) {
+      _dismissedEpisodeAlertIds.add(cleanId);
+    }
     if (!details.isFavorite && !_likedIds.contains(cleanId)) {
       _remoteFavoriteIds.remove(cleanId);
     }
@@ -1089,6 +1339,15 @@ class AppStateController extends ChangeNotifier {
     _activeDetails = details.copyWith(isFavorite: effectiveFavorite);
     if (details.isFavorite && !_locallyUnlikedIds.contains(cleanId)) {
       _remoteFavoriteIds.add(cleanId);
+    }
+    if (!details.isMovie) {
+      var totalEpisodes = 0;
+      for (final season in details.seasons) {
+        totalEpisodes += season.links.length;
+      }
+      if (totalEpisodes > 0) {
+        _libraryStore.setSeriesEpisodeCount(cleanId, totalEpisodes);
+      }
     }
 
     // Clamp season index
@@ -1540,6 +1799,7 @@ class AppStateController extends ChangeNotifier {
   Future<void> logout() async {
     _sessionEpoch++;
     _favToggleSeq.clear();
+    _dismissedEpisodeAlertIds.clear();
     await _api.logout();
     _config = _configStore.load();
 

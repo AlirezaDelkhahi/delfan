@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/api/delfan_exceptions.dart';
 import '../../core/api/models/media_details.dart';
 import '../../core/api/models/media_item.dart';
 import '../../core/l10n/app_strings.dart';
+import '../../core/player/details_tags.dart';
+import '../../core/player/download_handoff.dart';
 import '../../core/player/external_player_interface.dart';
 import '../../core/theme/delfan_theme.dart';
 import '../shell/app_state_controller.dart';
@@ -34,34 +38,78 @@ class DetailsScreen extends StatelessWidget {
     final isCompact = MediaQuery.sizeOf(context).width < 600;
     final pad = isCompact ? 16.0 : 24.0;
 
+    final genres = splitTagValues(details.genre);
+    final countries = splitTagValues(details.country);
+    final progress = !details.isMovie
+        ? controller.getSeriesProgress(
+            details.videoId,
+            detailsOverride: details,
+          )
+        : null;
+    final nextUnwatched = !details.isMovie
+        ? controller.findNextUnwatchedEpisode(details)
+        : null;
+
     final badgesWrap = Wrap(
       spacing: 8,
       runSpacing: 8,
       children: [
         if (details.imdb.isNotEmpty)
           _BadgePill(
+            key: const ValueKey('details_imdb_badge'),
             text: 'IMDb ${details.imdb}',
             color: DelfanColors.accentAmber,
+            trailingIcon: Icons.open_in_new_rounded,
+            tooltip: strings.openOnImdb,
+            onTap: () async {
+              final opened = await controller.openImdbFor(
+                details.title,
+                year: details.year,
+              );
+              if (!opened) {
+                final url = buildImdbSearchUrl(
+                  title: details.title,
+                  year: details.year,
+                );
+                await Clipboard.setData(ClipboardData(text: url));
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(strings.linkCopiedNotice)),
+                );
+              }
+            },
           ),
         if (details.year.isNotEmpty)
           _BadgePill(
             text: details.year,
             color: DelfanColors.textSecondary,
           ),
-        if (details.genre.isNotEmpty)
+        for (var i = 0; i < genres.length; i++)
           _BadgePill(
-            text: details.genre,
+            key: ValueKey('details_genre_pill_$i'),
+            text: genres[i],
             color: DelfanColors.textSecondary,
+            tooltip: strings.searchByTagTooltip(genres[i]),
+            onTap: () => controller.searchByGenreLabel(genres[i]),
           ),
-        if (details.country.isNotEmpty)
+        for (var i = 0; i < countries.length; i++)
           _BadgePill(
-            text: details.country,
+            key: ValueKey('details_country_pill_$i'),
+            text: countries[i],
             color: DelfanColors.textSecondary,
+            tooltip: strings.searchByTagTooltip(countries[i]),
+            onTap: () => controller.searchByCountryLabel(countries[i]),
           ),
         if (details.stateSerie.isNotEmpty)
           _BadgePill(
             text: details.stateSerie,
             color: DelfanColors.success,
+          ),
+        if (progress != null && progress.total > 0)
+          _BadgePill(
+            key: const ValueKey('details_series_progress_badge'),
+            text: strings.seriesProgressText(progress.watched, progress.total),
+            color: DelfanColors.accentAmber,
           ),
         if (controller.isMediaWatched(details.videoId))
           _BadgePill(
@@ -77,6 +125,8 @@ class DetailsScreen extends StatelessWidget {
       strings: strings,
       details: details,
       selectedLink: selectedLink,
+      seriesProgress: progress,
+      nextUnwatched: nextUnwatched,
     );
 
     return ListView(
@@ -406,6 +456,17 @@ class DetailsScreen extends StatelessWidget {
                     onSelect: () => controller.selectLink(link.id),
                     onPlay: () =>
                         controller.playWithDefaultPlayer(linkOverride: link),
+                    onDownload: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => _DownloadHandoffDialog(
+                        controller: controller,
+                        link: link,
+                        title: details.isMovie || link.name.trim().isEmpty
+                            ? details.title
+                            : '${details.title} - ${link.name}',
+                        strings: strings,
+                      ),
+                    ),
                     onToggleWatched: () => controller.toggleLinkWatched(
                       details.videoId,
                       link.id,
@@ -429,44 +490,54 @@ class DetailsScreen extends StatelessWidget {
               separatorBuilder: (_, _) => const SizedBox(width: 12),
               itemBuilder: (context, index) {
                 final actor = details.casts[index];
-                return SizedBox(
-                  width: 96,
-                  child: Column(
-                    children: [
-                      ClipOval(
-                        child: actor.picUrl.trim().isNotEmpty
-                            ? Image.network(
-                                actor.picUrl,
-                                width: 68,
-                                height: 68,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) =>
-                                    _CastAvatarFallback(name: actor.name),
-                              )
-                            : _CastAvatarFallback(name: actor.name),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        actor.name,
-                        maxLines: 2,
-                        textAlign: TextAlign.center,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      if (actor.actionUser.isNotEmpty)
-                        Text(
-                          actor.actionUser,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 10,
-                            color: DelfanColors.textMuted,
+                return Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    key: ValueKey('details_cast_tap_$index'),
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: actor.name.trim().isEmpty
+                        ? null
+                        : () => controller.searchByActor(actor.name),
+                    child: SizedBox(
+                      width: 96,
+                      child: Column(
+                        children: [
+                          ClipOval(
+                            child: actor.picUrl.trim().isNotEmpty
+                                ? Image.network(
+                                    actor.picUrl,
+                                    width: 68,
+                                    height: 68,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) =>
+                                        _CastAvatarFallback(name: actor.name),
+                                  )
+                                : _CastAvatarFallback(name: actor.name),
                           ),
-                        ),
-                    ],
+                          const SizedBox(height: 8),
+                          Text(
+                            actor.name,
+                            maxLines: 2,
+                            textAlign: TextAlign.center,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          if (actor.actionUser.isNotEmpty)
+                            Text(
+                              actor.actionUser,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 10,
+                                color: DelfanColors.textMuted,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
                 );
               },
@@ -520,6 +591,9 @@ class DetailsScreen extends StatelessWidget {
     required AppStrings strings,
     required VideoDetails details,
     required MediaLink? selectedLink,
+    required ({int watched, int total})? seriesProgress,
+    required ({int seasonIndex, String seasonTitle, MediaLink link})?
+        nextUnwatched,
   }) {
     final defaultPlayer = controller.config.defaultPlayer;
     final supportsVlc = controller.supportsVlcPlayer;
@@ -544,6 +618,20 @@ class DetailsScreen extends StatelessWidget {
         icon: const Icon(Icons.play_arrow_rounded),
         label: Text(strings.playDefaultLabel(effectiveDefault)),
       ),
+      if (!details.isMovie &&
+          seriesProgress != null &&
+          seriesProgress.watched > 0 &&
+          nextUnwatched != null)
+        FilledButton.tonalIcon(
+          key: const ValueKey('details_play_next_unwatched_btn'),
+          onPressed: () => controller.playNextUnwatchedEpisode(),
+          icon: const Icon(Icons.skip_next_rounded),
+          label: Text(
+            strings.playNextUnwatched(nextUnwatched.link.name),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
       if (effectiveDefault != 'builtin')
         OutlinedButton.icon(
           key: const ValueKey('details_play_builtin_btn'),
@@ -691,29 +779,71 @@ class _BadgePill extends StatelessWidget {
     super.key,
     required this.text,
     required this.color,
+    this.onTap,
+    this.trailingIcon,
+    this.tooltip,
   });
 
   final String text;
   final Color color;
+  final VoidCallback? onTap;
+  final IconData? trailingIcon;
+  final String? tooltip;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final pill = Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: color.withValues(alpha: 0.4)),
       ),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: color,
-        ),
-      ),
+      child: trailingIcon == null
+          ? Text(
+              text,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: color,
+              ),
+            )
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    text,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: color,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Icon(trailingIcon, size: 13, color: color),
+              ],
+            ),
     );
+
+    Widget result = onTap == null
+        ? pill
+        : Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: onTap,
+              child: pill,
+            ),
+          );
+
+    if (tooltip != null && tooltip!.isNotEmpty) {
+      result = Tooltip(message: tooltip!, child: result);
+    }
+
+    return result;
   }
 }
 
@@ -725,6 +855,7 @@ class _LinkRowTile extends StatelessWidget {
     required this.isWatched,
     required this.onSelect,
     required this.onPlay,
+    required this.onDownload,
     required this.onToggleWatched,
   });
 
@@ -734,6 +865,7 @@ class _LinkRowTile extends StatelessWidget {
   final bool isWatched;
   final VoidCallback onSelect;
   final VoidCallback onPlay;
+  final VoidCallback onDownload;
   final VoidCallback onToggleWatched;
 
   @override
@@ -765,7 +897,7 @@ class _LinkRowTile extends StatelessWidget {
       tooltip: isWatched ? strings.markUnwatched : strings.markWatched,
       visualDensity: isCompact ? VisualDensity.compact : null,
       constraints: isCompact
-          ? const BoxConstraints(minWidth: 34, minHeight: 34)
+          ? const BoxConstraints(minWidth: 32, minHeight: 32)
           : null,
       padding: isCompact ? const EdgeInsets.all(4) : null,
       onPressed: onToggleWatched,
@@ -778,8 +910,25 @@ class _LinkRowTile extends StatelessWidget {
       ),
     );
 
+    final downloadBtn = IconButton(
+      key: ValueKey('link_download_${link.id}'),
+      tooltip: strings.downloadLinkAction,
+      visualDensity: isCompact ? VisualDensity.compact : null,
+      constraints: isCompact
+          ? const BoxConstraints(minWidth: 32, minHeight: 32)
+          : null,
+      padding: isCompact ? const EdgeInsets.all(4) : null,
+      onPressed: isDisabled ? null : onDownload,
+      icon: const Icon(Icons.download_rounded, size: 20),
+      color: DelfanColors.textSecondary,
+    );
+
     final playButton = IconButton(
       visualDensity: isCompact ? VisualDensity.compact : null,
+      constraints: isCompact
+          ? const BoxConstraints(minWidth: 32, minHeight: 32)
+          : null,
+      padding: isCompact ? const EdgeInsets.all(4) : null,
       onPressed: isDisabled ? null : onPlay,
       icon: const Icon(Icons.play_circle_fill_rounded),
       color: DelfanColors.accentAmber,
@@ -849,6 +998,7 @@ class _LinkRowTile extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   watchedBtn,
+                  downloadBtn,
                   playButton,
                 ],
               )
@@ -858,6 +1008,7 @@ class _LinkRowTile extends StatelessWidget {
                 children: [
                   ...statusBadges,
                   watchedBtn,
+                  downloadBtn,
                   playButton,
                 ],
               ),
@@ -1034,6 +1185,184 @@ class _CommentsSectionState extends State<_CommentsSection> {
           ],
         ],
       ),
+    );
+  }
+}
+
+class _DownloadHandoffDialog extends StatefulWidget {
+  const _DownloadHandoffDialog({
+    required this.controller,
+    required this.link,
+    required this.title,
+    required this.strings,
+  });
+
+  final AppStateController controller;
+  final MediaLink link;
+  final String title;
+  final AppStrings strings;
+
+  @override
+  State<_DownloadHandoffDialog> createState() => _DownloadHandoffDialogState();
+}
+
+class _DownloadHandoffDialogState extends State<_DownloadHandoffDialog> {
+  bool _loading = true;
+  ResolvedDownloadInfo? _info;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolve();
+  }
+
+  Future<void> _resolve() async {
+    try {
+      final info = await widget.controller.resolveDirectDownloadLink(
+        widget.link,
+      );
+      if (!mounted) return;
+      setState(() {
+        _info = info;
+        _loading = false;
+      });
+    } on DelfanException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.message;
+        _loading = false;
+      });
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _copyToClipboard(String text) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(widget.strings.linkCopiedNotice)),
+    );
+  }
+
+  Future<void> _openOrCopy(String url) async {
+    final opened = await widget.controller.openDownloadUrl(
+      url,
+      title: widget.title,
+    );
+    if (!mounted) return;
+    if (!opened) {
+      await _copyToClipboard(url);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = widget.strings;
+    final info = _info;
+
+    Widget content;
+    if (_loading) {
+      content = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          const SizedBox(width: 12),
+          Flexible(child: Text(strings.resolvingDownloadLink)),
+        ],
+      );
+    } else if (_error != null) {
+      content = SelectableText(
+        _error!,
+        style: const TextStyle(color: DelfanColors.danger),
+      );
+    } else if (info != null) {
+      content = SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: DelfanColors.surface,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: DelfanColors.border),
+              ),
+              child: SelectableText(
+                info.directUrl,
+                style: const TextStyle(fontSize: 12.5),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              strings.downloadDialogHint,
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: DelfanColors.textSecondary,
+                height: 1.45,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  key: const ValueKey('download_open_btn'),
+                  onPressed: () => _openOrCopy(info.directUrl),
+                  icon: const Icon(Icons.open_in_browser_rounded, size: 18),
+                  label: Text(strings.openInDownloader),
+                ),
+                OutlinedButton.icon(
+                  key: const ValueKey('download_copy_url_btn'),
+                  onPressed: () => _copyToClipboard(info.directUrl),
+                  icon: const Icon(Icons.copy_rounded, size: 18),
+                  label: Text(strings.copyDirectLink),
+                ),
+                OutlinedButton.icon(
+                  key: const ValueKey('download_copy_aria2_btn'),
+                  onPressed: () => _copyToClipboard(info.aria2Command),
+                  icon: const Icon(Icons.terminal_rounded, size: 18),
+                  label: Text(strings.copyAria2Cmd),
+                ),
+                OutlinedButton.icon(
+                  key: const ValueKey('download_copy_curl_btn'),
+                  onPressed: () => _copyToClipboard(info.curlCommand),
+                  icon: const Icon(Icons.code_rounded, size: 18),
+                  label: Text(strings.copyCurlCmd),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    } else {
+      content = const SizedBox.shrink();
+    }
+
+    return AlertDialog(
+      title: Text(strings.downloadLinkAction),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: content,
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(strings.dismissLabel),
+        ),
+      ],
     );
   }
 }

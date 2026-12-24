@@ -14,6 +14,7 @@ class MediaPosterCard extends StatelessWidget {
     this.onToggleSaved,
     this.isWatched = false,
     this.watchedLabel = '',
+    this.progressLabel = '',
     this.width = 168,
   });
 
@@ -23,6 +24,7 @@ class MediaPosterCard extends StatelessWidget {
   final VoidCallback? onToggleSaved;
   final bool isWatched;
   final String watchedLabel;
+  final String progressLabel;
   final VoidCallback onTap;
   final VoidCallback onToggleFavorite;
   final double width;
@@ -152,7 +154,7 @@ class MediaPosterCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (isWatched)
+                  if (progressLabel.isNotEmpty || isWatched)
                     PositionedDirectional(
                       bottom: 6,
                       start: 6,
@@ -161,7 +163,11 @@ class MediaPosterCard extends StatelessWidget {
                         alignment: AlignmentDirectional.bottomStart,
                         child: IgnorePointer(
                           child: Container(
-                            key: ValueKey('card_watched_${item.videoId}'),
+                            key: ValueKey(
+                              progressLabel.isNotEmpty
+                                  ? 'card_progress_${item.videoId}'
+                                  : 'card_watched_${item.videoId}',
+                            ),
                             padding: const EdgeInsets.symmetric(
                               horizontal: 7,
                               vertical: 3,
@@ -170,30 +176,42 @@ class MediaPosterCard extends StatelessWidget {
                               color: Colors.black.withValues(alpha: 0.78),
                               borderRadius: BorderRadius.circular(6),
                               border: Border.all(
-                                color: DelfanColors.success.withValues(
-                                  alpha: 0.6,
-                                ),
+                                color: (progressLabel.isNotEmpty
+                                        ? DelfanColors.accentAmber
+                                        : DelfanColors.success)
+                                    .withValues(alpha: 0.6),
                               ),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(
-                                  Icons.check_circle_rounded,
+                                Icon(
+                                  progressLabel.isNotEmpty
+                                      ? Icons.playlist_play_rounded
+                                      : Icons.check_circle_rounded,
                                   size: 13,
-                                  color: DelfanColors.success,
+                                  color: progressLabel.isNotEmpty
+                                      ? DelfanColors.accentAmber
+                                      : DelfanColors.success,
                                 ),
-                                if (watchedLabel.isNotEmpty) ...[
+                                if ((progressLabel.isNotEmpty
+                                        ? progressLabel
+                                        : watchedLabel)
+                                    .isNotEmpty) ...[
                                   const SizedBox(width: 4),
                                   Flexible(
                                     child: Text(
-                                      watchedLabel,
+                                      progressLabel.isNotEmpty
+                                          ? progressLabel
+                                          : watchedLabel,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 10.5,
                                         fontWeight: FontWeight.w700,
-                                        color: DelfanColors.success,
+                                        color: progressLabel.isNotEmpty
+                                            ? DelfanColors.accentAmber
+                                            : DelfanColors.success,
                                       ),
                                     ),
                                   ),

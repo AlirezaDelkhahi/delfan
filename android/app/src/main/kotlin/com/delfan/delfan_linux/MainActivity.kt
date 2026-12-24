@@ -46,6 +46,35 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun isAllowedImdbUrl(rawUrl: String): Uri? {
+        if (rawUrl.isEmpty() ||
+            UNSAFE_URL_CHARS.containsMatchIn(rawUrl) ||
+            ENCODED_TRAVERSAL.containsMatchIn(rawUrl)
+        ) {
+            return null
+        }
+        val parsedUri = runCatching { Uri.parse(rawUrl) }.getOrNull() ?: return null
+        if (parsedUri.scheme?.lowercase() != "https") return null
+        if (!parsedUri.userInfo.isNullOrEmpty()) return null
+        if (parsedUri.port != -1 && parsedUri.port != 443) return null
+        if (parsedUri.host?.lowercase() != "www.imdb.com") return null
+        val rawPath = parsedUri.encodedPath ?: return null
+        if (rawPath != "/find" && rawPath != "/find/") return null
+        return parsedUri
+    }
+
+    private fun isSafeExternalHttpUrl(rawUrl: String): Uri? {
+        if (rawUrl.isEmpty() || UNSAFE_URL_CHARS.containsMatchIn(rawUrl)) {
+            return null
+        }
+        val parsedUri = runCatching { Uri.parse(rawUrl) }.getOrNull() ?: return null
+        val scheme = parsedUri.scheme?.lowercase()
+        if (scheme != "http" && scheme != "https") return null
+        if (!parsedUri.userInfo.isNullOrEmpty()) return null
+        if (parsedUri.host.isNullOrBlank()) return null
+        return parsedUri
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(
@@ -67,6 +96,46 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 } catch (exc: Exception) {
                     result.error("LAUNCH_FAILED", exc.message ?: "Failed to open URL.", null)
+                }
+                return@setMethodCallHandler
+            }
+            if (call.method == "openImdbUrl") {
+                val rawUrl = call.argument<String>("url")?.trim().orEmpty()
+                val parsedUri = isAllowedImdbUrl(rawUrl)
+                if (parsedUri == null) {
+                    result.error("INVALID_URL", "Only HTTPS IMDb search URLs are allowed.", null)
+                    return@setMethodCallHandler
+                }
+                val viewIntent = Intent(Intent.ACTION_VIEW, parsedUri).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                try {
+                    startActivity(viewIntent)
+                    result.success(true)
+                } catch (exc: Exception) {
+                    result.error("LAUNCH_FAILED", exc.message ?: "Failed to open IMDb URL.", null)
+                }
+                return@setMethodCallHandler
+            }
+            if (call.method == "openDownloadUrl") {
+                val rawUrl = call.argument<String>("url")?.trim().orEmpty()
+                val parsedUri = isSafeExternalHttpUrl(rawUrl)
+                if (parsedUri == null) {
+                    result.error("INVALID_URL", "A valid HTTP or HTTPS download URL is required.", null)
+                    return@setMethodCallHandler
+                }
+                val title = call.argument<String>("title")?.trim().orEmpty()
+                val viewIntent = Intent(Intent.ACTION_VIEW, parsedUri).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                val chooserIntent = Intent.createChooser(viewIntent, title.ifEmpty { null }).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                try {
+                    startActivity(chooserIntent)
+                    result.success(true)
+                } catch (exc: Exception) {
+                    result.error("LAUNCH_FAILED", exc.message ?: "Failed to open download URL.", null)
                 }
                 return@setMethodCallHandler
             }

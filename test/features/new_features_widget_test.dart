@@ -144,6 +144,18 @@ class _FakeUrlLauncher implements ExternalUrlLauncherInterface {
     opened.add(url);
     return true;
   }
+
+  @override
+  Future<bool> openImdbUrl(String url) async {
+    opened.add(url);
+    return true;
+  }
+
+  @override
+  Future<bool> openDownloadUrl(String url, {String? title}) async {
+    opened.add(url);
+    return true;
+  }
 }
 
 void main() {

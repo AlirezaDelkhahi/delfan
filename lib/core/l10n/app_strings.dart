@@ -234,6 +234,36 @@ class AppStrings {
   );
   String get linkCopiedNotice =>
       tr('Link copied to clipboard.', 'لینک در کلیپ‌بورد کپی شد.');
+  String get newEpisodesInLibrary => tr(
+    'New Episodes in Your Library',
+    'قسمت‌های جدید در کتابخانه شما',
+  );
+  String get newEpisodeBadge => tr('New Ep', 'قسمت جدید');
+  String get dismissLabel => tr('Dismiss', 'بستن');
+  String get pickForMe => tr('Pick for Me', 'پیشنهاد تصادفی');
+  String playNextUnwatched(String epName) =>
+      tr('Next Unwatched: $epName', 'قسمت بعدی ندیده: $epName');
+  String seriesProgressText(int watched, int total) =>
+      tr('$watched / $total watched', '$watched از $total دیده‌شده');
+  String watchedCountShort(int watched) =>
+      tr('$watched watched', '$watched دیده‌شده');
+  String get downloadLinkAction =>
+      tr('Download / Copy Link', 'دانلود / کپی لینک');
+  String get resolvingDownloadLink =>
+      tr('Resolving direct link...', 'در حال دریافت لینک مستقیم...');
+  String get openInDownloader => tr(
+    'Open in Downloader / Browser',
+    'باز کردن در دانلود منیجر / مرورگر',
+  );
+  String get copyDirectLink => tr('Copy Direct Link', 'کپی لینک مستقیم');
+  String get copyAria2Cmd => tr('Copy aria2c', 'کپی دستور aria2c');
+  String get copyCurlCmd => tr('Copy curl', 'کپی دستور curl');
+  String get downloadDialogHint => tr(
+    'Use a download manager (1DM / ADM on Android, aria2c / browser on desktop) to save for offline viewing.',
+    'برای تماشای آفلاین از دانلود منیجر (مثل 1DM/ADM در اندروید یا aria2c و مرورگر در دسکتاپ) استفاده کنید.',
+  );
+  String get openOnImdb => tr('Open on IMDb', 'مشاهده در IMDb');
+  String searchByTagTooltip(String tag) => tr('Search "$tag"', 'جستجوی «$tag»');
   String get customPlayerPathLabel =>
       tr('Custom Player Executable Path', 'مسیر فایل اجرایی پلیر دلخواه');
   String get customPlayerFound =>

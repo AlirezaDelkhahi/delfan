@@ -14,10 +14,15 @@ abstract interface class LibraryStoreInterface {
   void removeRecentSearch(String query);
   void clearRecentSearches();
 
+  int? getSeriesEpisodeCount(String videoId);
+  void setSeriesEpisodeCount(String videoId, int totalEpisodes);
+  Map<String, int> loadAllSeriesEpisodeCounts();
+
   void replaceAll({
     required List<MediaItem> saved,
     required List<MediaItem> liked,
     required List<String> recentSearches,
+    Map<String, int>? seriesEpisodeCounts,
   });
   void clear();
 }
@@ -26,8 +31,10 @@ class InMemoryLibraryStore implements LibraryStoreInterface {
   final List<MediaItem> _saved = <MediaItem>[];
   final List<MediaItem> _liked = <MediaItem>[];
   final List<String> _recentSearches = <String>[];
+  final Map<String, int> _seriesEpisodeCounts = <String, int>{};
 
   static const int maxLibraryItems = 500;
+  static const int maxSeriesEpisodeCounts = 1000;
 
   MediaItem _normalizeItem(MediaItem item, String cleanId) {
     if (item.videoId == cleanId) return item;
@@ -112,17 +119,54 @@ class InMemoryLibraryStore implements LibraryStoreInterface {
   void clearRecentSearches() => _recentSearches.clear();
 
   @override
+  int? getSeriesEpisodeCount(String videoId) {
+    final cleanId = videoId.trim();
+    if (cleanId.isEmpty) return null;
+    return _seriesEpisodeCounts[cleanId];
+  }
+
+  @override
+  void setSeriesEpisodeCount(String videoId, int totalEpisodes) {
+    final cleanId = videoId.trim();
+    if (cleanId.isEmpty || totalEpisodes <= 0) return;
+    if (_seriesEpisodeCounts[cleanId] == totalEpisodes) return;
+    _seriesEpisodeCounts.remove(cleanId);
+    _seriesEpisodeCounts[cleanId] = totalEpisodes;
+    while (_seriesEpisodeCounts.length > maxSeriesEpisodeCounts) {
+      _seriesEpisodeCounts.remove(_seriesEpisodeCounts.keys.first);
+    }
+  }
+
+  @override
+  Map<String, int> loadAllSeriesEpisodeCounts() =>
+      Map<String, int>.unmodifiable(_seriesEpisodeCounts);
+
+  List<MediaItem> _normalizeItems(List<MediaItem> rawList) {
+    final items = <MediaItem>[];
+    final seen = <String>{};
+    for (final item in rawList) {
+      final cleanId = item.videoId.trim();
+      if (cleanId.isNotEmpty && seen.add(cleanId)) {
+        items.add(_normalizeItem(item, cleanId));
+        if (items.length >= maxLibraryItems) break;
+      }
+    }
+    return items;
+  }
+
+  @override
   void replaceAll({
     required List<MediaItem> saved,
     required List<MediaItem> liked,
     required List<String> recentSearches,
+    Map<String, int>? seriesEpisodeCounts,
   }) {
     _saved
       ..clear()
-      ..addAll(saved.where((e) => e.videoId.trim().isNotEmpty).take(maxLibraryItems));
+      ..addAll(_normalizeItems(saved));
     _liked
       ..clear()
-      ..addAll(liked.where((e) => e.videoId.trim().isNotEmpty).take(maxLibraryItems));
+      ..addAll(_normalizeItems(liked));
     _recentSearches.clear();
     final seen = <String>{};
     for (final raw in recentSearches) {
@@ -132,6 +176,19 @@ class InMemoryLibraryStore implements LibraryStoreInterface {
         if (_recentSearches.length >= 8) break;
       }
     }
+    if (seriesEpisodeCounts != null) {
+      _seriesEpisodeCounts.clear();
+      for (final entry in seriesEpisodeCounts.entries) {
+        final cleanId = entry.key.trim();
+        if (cleanId.isNotEmpty && entry.value > 0) {
+          if (!_seriesEpisodeCounts.containsKey(cleanId) &&
+              _seriesEpisodeCounts.length >= maxSeriesEpisodeCounts) {
+            break;
+          }
+          _seriesEpisodeCounts[cleanId] = entry.value;
+        }
+      }
+    }
   }
 
   @override
@@ -139,5 +196,6 @@ class InMemoryLibraryStore implements LibraryStoreInterface {
     _saved.clear();
     _liked.clear();
     _recentSearches.clear();
+    _seriesEpisodeCounts.clear();
   }
 }
