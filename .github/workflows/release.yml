@@ -173,6 +173,42 @@ jobs:
         with:
           cache-read-only: false
 
+      - name: Configure Gradle Maven Central mirror
+        run: |
+          mkdir -p "${HOME}/.gradle/init.d"
+          cat > "${HOME}/.gradle/init.d/maven-mirror.gradle" <<'EOF'
+          def mirrorUri = URI.create("https://maven-central.storage-download.googleapis.com/maven2")
+
+          def redirectMavenCentral = { repos ->
+              repos.all { repo ->
+                  if (repo instanceof MavenArtifactRepository) {
+                      def host = repo.url?.host?.toLowerCase(Locale.ROOT)
+                      if (host == "repo.maven.apache.org" || host == "repo1.maven.org") {
+                          repo.url = mirrorUri
+                      }
+                  }
+              }
+          }
+
+          gradle.beforeSettings { settings ->
+              redirectMavenCentral(settings.pluginManagement.repositories)
+              settings.pluginManagement.repositories {
+                  google()
+                  maven {
+                      name = "GoogleMavenCentralMirror"
+                      url = mirrorUri
+                  }
+                  gradlePluginPortal()
+              }
+              redirectMavenCentral(settings.dependencyResolutionManagement.repositories)
+          }
+
+          gradle.allprojects { project ->
+              redirectMavenCentral(project.buildscript.repositories)
+              redirectMavenCentral(project.repositories)
+          }
+          EOF
+
       - name: Set up Flutter 3.38.5
         uses: subosito/flutter-action@v2
         with:
@@ -227,8 +263,8 @@ jobs:
         run: |
           set -euo pipefail
           run_with_retry() {
-            local max_attempts=2
-            local delay=20
+            local max_attempts=4
+            local delay=30
             local attempt=1
             while true; do
               if "$@"; then
@@ -237,8 +273,9 @@ jobs:
               if (( attempt >= max_attempts )); then
                 return 1
               fi
-              echo "Command failed (attempt ${attempt}/${max_attempts}); retrying in ${delay}s..."
-              sleep "${delay}"
+              local wait_secs=$((delay * attempt))
+              echo "Command failed (attempt ${attempt}/${max_attempts}); retrying in ${wait_secs}s..."
+              sleep "${wait_secs}"
               attempt=$((attempt + 1))
             done
           }
