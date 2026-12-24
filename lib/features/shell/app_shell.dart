@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/l10n/app_strings.dart';
 import '../../core/theme/delfan_theme.dart';
+import '../../core/update/app_updater_interface.dart';
 import '../catalog/catalog_screen.dart';
 import '../details/details_screen.dart';
 import '../favorites/favorites_screen.dart';
@@ -533,21 +534,80 @@ class _AppShellState extends State<AppShell> {
                 ),
               ),
               const SizedBox(width: 8),
-              FilledButton.tonal(
-                key: const ValueKey('update_banner_download_btn'),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 32),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              if (controller.canInstallUpdateInApp &&
+                  controller.isInstallingUpdate) ...[
+                Builder(
+                  builder: (context) {
+                    final progress = controller.updateInstallProgress;
+                    final String statusLabel;
+                    switch (progress.phase) {
+                      case UpdateInstallPhase.downloading:
+                        final fraction = progress.fraction;
+                        statusLabel = fraction != null
+                            ? '${(fraction * 100).round()}%'
+                            : strings.downloadingUpdate;
+                      case UpdateInstallPhase.verifying:
+                        statusLabel = strings.verifyingUpdate;
+                      case UpdateInstallPhase.installing:
+                        statusLabel = strings.installingUpdate;
+                      case UpdateInstallPhase.idle:
+                      case UpdateInstallPhase.completed:
+                      case UpdateInstallPhase.error:
+                        statusLabel = strings.downloadingUpdate;
+                    }
+                    return Flexible(
+                      child: Text(
+                        statusLabel,
+                        key: const ValueKey('update_banner_status_text'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: DelfanColors.textPrimary,
+                        ),
+                      ),
+                    );
+                  },
                 ),
-                onPressed: () => _openUpdateAction(
-                  context,
-                  controller,
-                  strings,
-                  updateInfo.bestActionUrl,
+                const SizedBox(width: 4),
+                IconButton(
+                  key: const ValueKey('update_banner_cancel_btn'),
+                  visualDensity: VisualDensity.compact,
+                  tooltip: strings.cancel,
+                  onPressed: controller.updateInstallProgress.phase ==
+                          UpdateInstallPhase.installing
+                      ? null
+                      : controller.cancelUpdateInstall,
+                  icon: const Icon(Icons.stop_circle_outlined, size: 18),
                 ),
-                child: Text(strings.downloadUpdate),
-              ),
+              ] else if (controller.canInstallUpdateInApp)
+                FilledButton.tonal(
+                  key: const ValueKey('update_banner_install_btn'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: controller.installAvailableUpdate,
+                  child: Text(strings.updateNow),
+                )
+              else
+                FilledButton.tonal(
+                  key: const ValueKey('update_banner_download_btn'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: () => _openUpdateAction(
+                    context,
+                    controller,
+                    strings,
+                    updateInfo.bestActionUrl,
+                  ),
+                  child: Text(strings.downloadUpdate),
+                ),
               IconButton(
                 key: const ValueKey('update_banner_dismiss_btn'),
                 visualDensity: VisualDensity.compact,

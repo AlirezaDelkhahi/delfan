@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/l10n/app_strings.dart';
 import '../../core/theme/delfan_theme.dart';
+import '../../core/update/app_updater_interface.dart';
 import '../shell/app_state_controller.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -653,45 +654,188 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ),
                           ],
                           const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              FilledButton.icon(
+                          if (controller.canInstallUpdateInApp &&
+                              controller.isInstallingUpdate) ...[
+                            Builder(
+                              builder: (context) {
+                                final progress =
+                                    controller.updateInstallProgress;
+                                final String label;
+                                switch (progress.phase) {
+                                  case UpdateInstallPhase.downloading:
+                                    final dlMb = (progress.downloadedBytes /
+                                            (1024 * 1024))
+                                        .toStringAsFixed(1);
+                                    final total = progress.totalBytes;
+                                    final totalMb =
+                                        (total != null && total > 0)
+                                            ? (total / (1024 * 1024))
+                                                .toStringAsFixed(1)
+                                            : null;
+                                    label = progress.downloadedBytes > 0
+                                        ? strings.downloadingUpdateProgress(
+                                            dlMb,
+                                            totalMb,
+                                          )
+                                        : strings.downloadingUpdate;
+                                  case UpdateInstallPhase.verifying:
+                                    label = strings.verifyingUpdate;
+                                  case UpdateInstallPhase.installing:
+                                    label = strings.installingUpdate;
+                                  case UpdateInstallPhase.idle:
+                                  case UpdateInstallPhase.completed:
+                                  case UpdateInstallPhase.error:
+                                    label = strings.downloadingUpdate;
+                                }
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      label,
+                                      key: const ValueKey(
+                                        'settings_update_status_text',
+                                      ),
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        color: DelfanColors.textSecondary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    LinearProgressIndicator(
+                                      key: const ValueKey(
+                                        'settings_update_progress_bar',
+                                      ),
+                                      value: progress.phase ==
+                                              UpdateInstallPhase.downloading
+                                          ? progress.fraction
+                                          : null,
+                                      color: DelfanColors.accentAmber,
+                                      backgroundColor: DelfanColors.border,
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      children: [
+                                        OutlinedButton.icon(
+                                          key: const ValueKey(
+                                            'settings_cancel_update_btn',
+                                          ),
+                                          onPressed: progress.phase ==
+                                                  UpdateInstallPhase.installing
+                                              ? null
+                                              : controller.cancelUpdateInstall,
+                                          icon: const Icon(
+                                            Icons.close_rounded,
+                                            size: 16,
+                                          ),
+                                          label: Text(strings.cancel),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                );
+                              },
+                            ),
+                          ] else ...[
+                            if (controller.canInstallUpdateInApp &&
+                                controller.updateInstallProgress.phase ==
+                                    UpdateInstallPhase.error &&
+                                controller
+                                        .updateInstallProgress.errorMessage !=
+                                    null) ...[
+                              Text(
+                                strings.updateFailedNotice(
+                                  controller
+                                      .updateInstallProgress.errorMessage!,
+                                ),
                                 key: const ValueKey(
-                                  'settings_download_update_btn',
+                                  'settings_update_error_text',
                                 ),
-                                onPressed: () => _openUrlOrCopy(
-                                  controller,
-                                  info.bestActionUrl,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: DelfanColors.danger,
                                 ),
-                                icon: const Icon(
-                                  Icons.download_rounded,
-                                  size: 16,
-                                ),
-                                label: Text(strings.downloadUpdate),
                               ),
-                              OutlinedButton.icon(
-                                onPressed: () => _openUrlOrCopy(
-                                  controller,
-                                  info.releaseUrl,
+                              const SizedBox(height: 8),
+                            ] else if (controller.canInstallUpdateInApp &&
+                                controller.updateInstallProgress.phase ==
+                                    UpdateInstallPhase.completed) ...[
+                              Text(
+                                strings.updateInstallerOpened,
+                                key: const ValueKey(
+                                  'settings_update_completed_text',
                                 ),
-                                icon: const Icon(
-                                  Icons.open_in_new_rounded,
-                                  size: 16,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: DelfanColors.success,
                                 ),
-                                label: Text(strings.openReleasePage),
                               ),
-                              TextButton.icon(
-                                onPressed: () => _copyText(
-                                  info.bestActionUrl,
-                                  strings,
-                                ),
-                                icon: const Icon(Icons.copy_rounded, size: 16),
-                                label: Text(strings.copyLink),
-                              ),
+                              const SizedBox(height: 8),
                             ],
-                          ),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                if (controller.canInstallUpdateInApp)
+                                  FilledButton.icon(
+                                    key: const ValueKey(
+                                      'settings_install_update_btn',
+                                    ),
+                                    onPressed:
+                                        controller.installAvailableUpdate,
+                                    icon: Icon(
+                                      controller.updateInstallProgress.phase ==
+                                              UpdateInstallPhase.error
+                                          ? Icons.refresh_rounded
+                                          : Icons.system_update_alt_rounded,
+                                      size: 16,
+                                    ),
+                                    label: Text(
+                                      controller.updateInstallProgress.phase ==
+                                              UpdateInstallPhase.error
+                                          ? strings.retryUpdate
+                                          : strings.updateNow,
+                                    ),
+                                  )
+                                else
+                                  FilledButton.icon(
+                                    key: const ValueKey(
+                                      'settings_download_update_btn',
+                                    ),
+                                    onPressed: () => _openUrlOrCopy(
+                                      controller,
+                                      info.bestActionUrl,
+                                    ),
+                                    icon: const Icon(
+                                      Icons.download_rounded,
+                                      size: 16,
+                                    ),
+                                    label: Text(strings.downloadUpdate),
+                                  ),
+                                OutlinedButton.icon(
+                                  onPressed: () => _openUrlOrCopy(
+                                    controller,
+                                    info.releaseUrl,
+                                  ),
+                                  icon: const Icon(
+                                    Icons.open_in_new_rounded,
+                                    size: 16,
+                                  ),
+                                  label: Text(strings.openReleasePage),
+                                ),
+                                TextButton.icon(
+                                  onPressed: () => _copyText(
+                                    info.bestActionUrl,
+                                    strings,
+                                  ),
+                                  icon:
+                                      const Icon(Icons.copy_rounded, size: 16),
+                                  label: Text(strings.copyLink),
+                                ),
+                              ],
+                            ),
+                          ],
                         ],
                       ),
                     ),

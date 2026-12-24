@@ -224,6 +224,30 @@ class AppStrings {
   String updateAvailableBanner(String version) =>
       tr('Update v$version available', 'نسخه جدید v$version در دسترس است');
   String get downloadUpdate => tr('Download', 'دانلود');
+  String get updateNow => tr('Update Now', 'بروزرسانی');
+  String get retryUpdate => tr('Retry Update', 'تلاش مجدد');
+  String get downloadingUpdate =>
+      tr('Downloading update...', 'در حال دانلود بروزرسانی...');
+  String downloadingUpdateProgress(String downloadedMb, String? totalMb) =>
+      totalMb != null
+          ? tr(
+              'Downloading $downloadedMb / $totalMb MB...',
+              'در حال دانلود $downloadedMb از $totalMb مگابایت...',
+            )
+          : tr(
+              'Downloading $downloadedMb MB...',
+              'در حال دانلود $downloadedMb مگابایت...',
+            );
+  String get verifyingUpdate =>
+      tr('Verifying checksum...', 'در حال بررسی صحت فایل...');
+  String get installingUpdate =>
+      tr('Installing & restarting...', 'در حال نصب و راه‌اندازی مجدد...');
+  String get updateInstallerOpened => tr(
+    'Installer opened to finish updating.',
+    'نصاب سیستم برای تکمیل بروزرسانی باز شد.',
+  );
+  String updateFailedNotice(String detail) =>
+      tr('Update failed: $detail', 'بروزرسانی ناموفق بود: $detail');
   String get openReleasePage => tr('Release Page', 'صفحه انتشار');
   String get copyLink => tr('Copy Link', 'کپی لینک');
   String get upToDateMessage =>

@@ -24,6 +24,7 @@ import '../../core/storage/config_store.dart';
 import '../../core/storage/config_store_interface.dart';
 import '../../core/storage/history_store_interface.dart';
 import '../../core/storage/library_store_interface.dart';
+import '../../core/update/app_updater_interface.dart';
 import '../../core/update/external_url_launcher.dart';
 import '../../core/update/update_checker_interface.dart';
 
@@ -80,6 +81,7 @@ class AppStateController extends ChangeNotifier {
     required ExternalPlayerInterface externalPlayer,
     LibraryStoreInterface? libraryStore,
     UpdateCheckerInterface? updateChecker,
+    AppUpdaterInterface? appUpdater,
     ExternalUrlLauncherInterface? externalUrlLauncher,
     StreamUrlResolver? streamUrlResolver,
     String? configFilePath,
@@ -93,6 +95,7 @@ class AppStateController extends ChangeNotifier {
        _libraryStore = libraryStore ?? InMemoryLibraryStore(),
        _externalPlayer = externalPlayer,
        _updateChecker = updateChecker ?? const NoopUpdateChecker(),
+       _appUpdater = appUpdater ?? const NoopAppUpdater(),
        _externalUrlLauncher =
            externalUrlLauncher ?? const PlatformExternalUrlLauncher(),
        _streamUrlResolver = streamUrlResolver ?? _identityStreamUrlResolver,
@@ -116,6 +119,7 @@ class AppStateController extends ChangeNotifier {
   final LibraryStoreInterface _libraryStore;
   final ExternalPlayerInterface _externalPlayer;
   final UpdateCheckerInterface _updateChecker;
+  final AppUpdaterInterface _appUpdater;
   final ExternalUrlLauncherInterface _externalUrlLauncher;
   final StreamUrlResolver _streamUrlResolver;
   final String _configFilePath;
@@ -197,6 +201,9 @@ class AppStateController extends ChangeNotifier {
   bool _isCheckingUpdates = false;
   bool _hasCheckedUpdates = false;
   String? _updateCheckError;
+  UpdateInstallProgress _updateInstallProgress = const UpdateInstallProgress();
+  UpdateCancellationToken? _updateCancelToken;
+  bool _isDisposed = false;
 
   // Collection state
   CollectionItem? _activeCollection;
@@ -513,6 +520,19 @@ class AppStateController extends ChangeNotifier {
   bool get isCheckingUpdates => _isCheckingUpdates;
   bool get hasCheckedUpdates => _hasCheckedUpdates;
   String? get updateCheckError => _updateCheckError;
+  UpdateInstallProgress get updateInstallProgress => _updateInstallProgress;
+  bool get isInstallingUpdate {
+    final phase = _updateInstallProgress.phase;
+    return phase == UpdateInstallPhase.downloading ||
+        phase == UpdateInstallPhase.verifying ||
+        phase == UpdateInstallPhase.installing;
+  }
+
+  bool get canInstallUpdateInApp {
+    final info = _latestReleaseInfo;
+    return info != null && _appUpdater.canUpdateFrom(info);
+  }
+
   bool get hasVisibleUpdateBanner {
     final info = _latestReleaseInfo;
     if (info == null || !info.hasUpdate) return false;
@@ -581,9 +601,13 @@ class AppStateController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _isDisposed = true;
+    _updateCancelToken?.cancel();
+    _updateCancelToken = null;
     _api.close();
     _externalPlayer.close();
     _updateChecker.close();
+    _appUpdater.close();
     super.dispose();
   }
 
@@ -815,6 +839,61 @@ class AppStateController extends ChangeNotifier {
   }
 
   Future<bool> openUpdateUrl(String url) => _externalUrlLauncher.openUrl(url);
+
+  Future<void> installAvailableUpdate() async {
+    final info = _latestReleaseInfo;
+    if (info == null || !canInstallUpdateInApp || isInstallingUpdate) {
+      return;
+    }
+    final token = UpdateCancellationToken();
+    _updateCancelToken = token;
+    _updateInstallProgress = const UpdateInstallProgress(
+      phase: UpdateInstallPhase.downloading,
+    );
+    notifyListeners();
+
+    try {
+      await _appUpdater.downloadAndInstall(
+        info,
+        onProgress: (progress) {
+          if (_isDisposed || !identical(_updateCancelToken, token)) return;
+          _updateInstallProgress = progress;
+          notifyListeners();
+        },
+        cancelToken: token,
+      );
+      if (!_isDisposed && identical(_updateCancelToken, token)) {
+        if (_updateInstallProgress.phase != UpdateInstallPhase.completed) {
+          _updateInstallProgress = const UpdateInstallProgress(
+            phase: UpdateInstallPhase.completed,
+          );
+        }
+      }
+    } on UpdateCancelledException {
+      if (!_isDisposed && identical(_updateCancelToken, token)) {
+        _updateInstallProgress = const UpdateInstallProgress();
+      }
+    } on Object catch (err) {
+      if (!_isDisposed && identical(_updateCancelToken, token)) {
+        final detail = err is DelfanException ? err.message : err.toString();
+        _updateInstallProgress = UpdateInstallProgress(
+          phase: UpdateInstallPhase.error,
+          errorMessage: detail,
+        );
+      }
+    } finally {
+      if (identical(_updateCancelToken, token)) {
+        _updateCancelToken = null;
+        if (!_isDisposed) {
+          notifyListeners();
+        }
+      }
+    }
+  }
+
+  void cancelUpdateInstall() {
+    _updateCancelToken?.cancel();
+  }
 
   void selectSection(AppSection section) {
     _currentSection = section;

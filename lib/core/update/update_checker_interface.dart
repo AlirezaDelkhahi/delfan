@@ -1,5 +1,17 @@
 import 'app_version.dart';
 
+class ReleaseAssetInfo {
+  const ReleaseAssetInfo({
+    required this.name,
+    required this.downloadUrl,
+    this.sizeBytes,
+  });
+
+  final String name;
+  final String downloadUrl;
+  final int? sizeBytes;
+}
+
 class AppUpdateInfo {
   const AppUpdateInfo({
     required this.currentVersion,
@@ -8,6 +20,8 @@ class AppUpdateInfo {
     required this.releaseUrl,
     this.recommendedAssetName = '',
     this.recommendedDownloadUrl = '',
+    this.checksumsUrl = '',
+    this.assets = const <ReleaseAssetInfo>[],
     this.releaseNotes = '',
     this.publishedAt,
   });
@@ -18,12 +32,23 @@ class AppUpdateInfo {
   final String releaseUrl;
   final String recommendedAssetName;
   final String recommendedDownloadUrl;
+  final String checksumsUrl;
+  final List<ReleaseAssetInfo> assets;
   final String releaseNotes;
   final DateTime? publishedAt;
 
   bool get hasUpdate => compareSemVer(latestVersion, currentVersion) > 0;
   String get bestActionUrl =>
       recommendedDownloadUrl.isNotEmpty ? recommendedDownloadUrl : releaseUrl;
+
+  ReleaseAssetInfo? findAsset(bool Function(String lowerName) predicate) {
+    for (final asset in assets) {
+      if (predicate(asset.name.toLowerCase())) {
+        return asset;
+      }
+    }
+    return null;
+  }
 }
 
 abstract interface class UpdateCheckerInterface {

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 
 import 'app_version.dart';
+import 'desktop_install_detector.dart';
 import 'update_checker_interface.dart';
 
 final RegExp _unsafeUrlCharsRegex = RegExp(r'[\x00-\x20\x7f"\\]');
@@ -62,6 +63,7 @@ bool isAllowedGitHubReleaseUrl(
 ({String name, String downloadUrl}) pickPlatformReleaseAsset(
   List<dynamic> assets, {
   required String platformOs,
+  DesktopInstallKind? installKind,
   String repoSlug = githubRepoSlug,
 }) {
   final parsed = <({String name, String url})>[];
@@ -101,10 +103,26 @@ bool isAllowedGitHubReleaseUrl(
         findFirst((n) => n.endsWith('.zip')) ??
         findFirst((n) => n.endsWith('.exe'));
   } else if (os == 'linux') {
-    chosen =
-        findFirst((n) => n.endsWith('.appimage')) ??
-        findFirst((n) => n.endsWith('_amd64.deb')) ??
-        findFirst((n) => n.contains('linux-x64') && n.endsWith('.tar.gz'));
+    switch (installKind) {
+      case DesktopInstallKind.linuxPortableTarball:
+        chosen =
+            findFirst((n) => n.contains('linux-x64') && n.endsWith('.tar.gz')) ??
+            findFirst((n) => n.endsWith('.appimage')) ??
+            findFirst((n) => n.endsWith('_amd64.deb'));
+      case DesktopInstallKind.linuxDebPackage:
+        chosen =
+            findFirst((n) => n.endsWith('_amd64.deb')) ??
+            findFirst((n) => n.endsWith('.appimage')) ??
+            findFirst((n) => n.contains('linux-x64') && n.endsWith('.tar.gz'));
+      case DesktopInstallKind.linuxAppImage:
+      case DesktopInstallKind.windowsPortable:
+      case DesktopInstallKind.unsupported:
+      case null:
+        chosen =
+            findFirst((n) => n.endsWith('.appimage')) ??
+            findFirst((n) => n.endsWith('_amd64.deb')) ??
+            findFirst((n) => n.contains('linux-x64') && n.endsWith('.tar.gz'));
+    }
   }
 
   if (chosen == null) {
@@ -119,6 +137,7 @@ class GitHubUpdateChecker implements UpdateCheckerInterface {
     this.repoSlug = githubRepoSlug,
     this.currentVersion = appVersionName,
     String? platformOs,
+    this.installKind,
     this.timeout = const Duration(seconds: 8),
   }) : _client = client ?? http.Client(),
        _ownsClient = client == null,
@@ -128,6 +147,7 @@ class GitHubUpdateChecker implements UpdateCheckerInterface {
   final bool _ownsClient;
   final String repoSlug;
   final String _platformOs;
+  final DesktopInstallKind? installKind;
   final Duration timeout;
 
   @override
@@ -171,10 +191,38 @@ class GitHubUpdateChecker implements UpdateCheckerInterface {
           : 'https://github.com/$repoSlug/releases/latest';
 
       final rawAssets = decoded['assets'];
+      final parsedAssets = <ReleaseAssetInfo>[];
+      var checksumsUrl = '';
+      if (rawAssets is List) {
+        for (final raw in rawAssets) {
+          if (raw is! Map) continue;
+          final name = (raw['name'] ?? '').toString().trim();
+          final url = (raw['browser_download_url'] ?? '').toString().trim();
+          if (name.isEmpty ||
+              !isAllowedGitHubReleaseUrl(url, repoSlug: repoSlug)) {
+            continue;
+          }
+          final rawSize = raw['size'];
+          final sizeBytes = rawSize is int
+              ? rawSize
+              : int.tryParse((rawSize ?? '').toString());
+          parsedAssets.add(
+            ReleaseAssetInfo(
+              name: name,
+              downloadUrl: url,
+              sizeBytes: (sizeBytes != null && sizeBytes > 0) ? sizeBytes : null,
+            ),
+          );
+          if (name.toLowerCase() == 'sha256sums.txt' && checksumsUrl.isEmpty) {
+            checksumsUrl = url;
+          }
+        }
+      }
       final asset = rawAssets is List
           ? pickPlatformReleaseAsset(
               rawAssets,
               platformOs: _platformOs,
+              installKind: installKind,
               repoSlug: repoSlug,
             )
           : (name: '', downloadUrl: '');
@@ -195,6 +243,8 @@ class GitHubUpdateChecker implements UpdateCheckerInterface {
         releaseUrl: releaseUrl,
         recommendedAssetName: asset.name,
         recommendedDownloadUrl: asset.downloadUrl,
+        checksumsUrl: checksumsUrl,
+        assets: List<ReleaseAssetInfo>.unmodifiable(parsedAssets),
         releaseNotes: notes,
         publishedAt: publishedAt,
       );

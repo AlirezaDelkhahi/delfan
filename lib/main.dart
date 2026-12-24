@@ -13,6 +13,8 @@ import 'core/storage/config_store.dart';
 import 'core/storage/history_store.dart';
 import 'core/storage/library_store.dart';
 import 'core/storage/storage_paths.dart';
+import 'core/update/desktop_app_updater.dart';
+import 'core/update/desktop_install_detector.dart';
 import 'core/update/external_url_launcher.dart';
 import 'core/update/github_update_checker.dart';
 import 'features/shell/app_state_controller.dart';
@@ -49,7 +51,9 @@ Future<void> main() async {
   final externalPlayer = ExternalPlayerLauncher(
     subtitleTempRoot: subtitleCacheDir,
   );
-  final updateChecker = GitHubUpdateChecker();
+  final installTarget = detectDesktopInstallTarget();
+  final updateChecker = GitHubUpdateChecker(installKind: installTarget.kind);
+  final appUpdater = DesktopAppUpdater(installTarget: installTarget);
   const externalUrlLauncher = PlatformExternalUrlLauncher();
 
   final appController = AppStateController(
@@ -59,6 +63,7 @@ Future<void> main() async {
     libraryStore: libraryStore,
     externalPlayer: externalPlayer,
     updateChecker: updateChecker,
+    appUpdater: appUpdater,
     externalUrlLauncher: externalUrlLauncher,
     streamUrlResolver: resolveFinalStreamUrl,
     configFilePath: paths.configPath,

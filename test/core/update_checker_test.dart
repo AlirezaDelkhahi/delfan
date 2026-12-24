@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:delfan_linux/core/update/app_version.dart';
+import 'package:delfan_linux/core/update/desktop_install_detector.dart';
 import 'package:delfan_linux/core/update/github_update_checker.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -113,6 +114,11 @@ void main() {
             'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.6/delfan-linux_1.0.6_amd64.deb',
       },
       {
+        'name': 'delfan-linux-1.0.6-linux-x64.tar.gz',
+        'browser_download_url':
+            'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.6/delfan-linux-1.0.6-linux-x64.tar.gz',
+      },
+      {
         'name': 'Delfan-Linux-x86_64.AppImage',
         'browser_download_url':
             'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.6/Delfan-Linux-x86_64.AppImage',
@@ -136,6 +142,30 @@ void main() {
         pickPlatformReleaseAsset(assets, platformOs: 'linux').name,
         'Delfan-Linux-x86_64.AppImage',
       );
+      expect(
+        pickPlatformReleaseAsset(
+          assets,
+          platformOs: 'linux',
+          installKind: DesktopInstallKind.linuxPortableTarball,
+        ).name,
+        'delfan-linux-1.0.6-linux-x64.tar.gz',
+      );
+      expect(
+        pickPlatformReleaseAsset(
+          assets,
+          platformOs: 'linux',
+          installKind: DesktopInstallKind.linuxDebPackage,
+        ).name,
+        'delfan-linux_1.0.6_amd64.deb',
+      );
+      expect(
+        pickPlatformReleaseAsset(
+          assets,
+          platformOs: 'linux',
+          installKind: DesktopInstallKind.linuxAppImage,
+        ).name,
+        'Delfan-Linux-x86_64.AppImage',
+      );
     });
   });
 
@@ -153,8 +183,20 @@ void main() {
             'assets': [
               {
                 'name': 'Delfan-Linux-x86_64.AppImage',
+                'size': 99000111,
                 'browser_download_url':
                     'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.6/Delfan-Linux-x86_64.AppImage',
+              },
+              {
+                'name': 'SHA256SUMS.txt',
+                'size': 512,
+                'browser_download_url':
+                    'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.6/SHA256SUMS.txt',
+              },
+              {
+                'name': 'disallowed.AppImage',
+                'size': 123,
+                'browser_download_url': 'https://evil.example/disallowed.AppImage',
               },
             ],
           }),
@@ -172,6 +214,12 @@ void main() {
       expect(info!.hasUpdate, isTrue);
       expect(info.latestVersion, '1.0.6');
       expect(info.recommendedAssetName, 'Delfan-Linux-x86_64.AppImage');
+      expect(
+        info.checksumsUrl,
+        'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.6/SHA256SUMS.txt',
+      );
+      expect(info.assets.length, 2);
+      expect(info.assets.first.sizeBytes, 99000111);
 
       final sameVersionChecker = GitHubUpdateChecker(
         client: mockClient,
