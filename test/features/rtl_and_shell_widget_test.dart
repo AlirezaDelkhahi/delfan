@@ -6,6 +6,7 @@ import 'package:delfan_linux/core/api/models/media_item.dart';
 import 'package:delfan_linux/core/api/models/search_query.dart';
 import 'package:delfan_linux/core/api/models/vitrin_data.dart';
 import 'package:delfan_linux/core/l10n/app_strings.dart';
+import 'package:delfan_linux/features/settings/settings_screen.dart';
 import 'package:delfan_linux/features/shell/app_state_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -205,7 +206,18 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(controller.currentSection, AppSection.settings);
-      expect(find.text('Account & Subscription'), findsOneWidget);
+      expect(find.text('Optional VIP Account'), findsOneWidget);
+      final settingsScrollable = find
+          .descendant(
+            of: find.byType(SettingsScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.textContaining('••••••••cdef'),
+        300,
+        scrollable: settingsScrollable,
+      );
       expect(find.textContaining('••••••••cdef'), findsOneWidget);
 
       controller.setDefaultPlayer('custom');

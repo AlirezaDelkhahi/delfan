@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/l10n/app_strings.dart';
 import '../../core/theme/delfan_theme.dart';
-import '../auth/login_dialog.dart';
 import '../catalog/catalog_screen.dart';
 import '../details/details_screen.dart';
 import '../favorites/favorites_screen.dart';
@@ -143,7 +143,7 @@ class _AppShellState extends State<AppShell> {
       (AppSection.movies, Icons.movie_rounded, strings.navMovies),
       (AppSection.series, Icons.live_tv_rounded, strings.navSeries),
       (AppSection.search, Icons.search_rounded, strings.navSearch),
-      (AppSection.favorites, Icons.favorite_rounded, strings.navFavorites),
+      (AppSection.favorites, Icons.bookmarks_rounded, strings.navFavorites),
       (AppSection.settings, Icons.settings_rounded, strings.navSettings),
     ];
 
@@ -267,9 +267,9 @@ class _AppShellState extends State<AppShell> {
                         icon: const Icon(Icons.translate_rounded, size: 16),
                         label: Text(controller.isPersian ? 'EN' : 'فا'),
                       ),
-                      const SizedBox(width: 10),
-                      // Account / Sign in button
-                      if (controller.session?.loggedIn == true)
+                      // Account button (only shown when signed in; optional VIP lives in Settings)
+                      if (controller.session?.loggedIn == true) ...[
+                        const SizedBox(width: 10),
                         FilledButton.tonalIcon(
                           key: const ValueKey('topbar_account_btn'),
                           onPressed: () =>
@@ -282,14 +282,8 @@ class _AppShellState extends State<AppShell> {
                                 : null,
                           ),
                           label: Text(_accountDisplayName(controller)),
-                        )
-                      else
-                        FilledButton.icon(
-                          key: const ValueKey('topbar_login_btn'),
-                          onPressed: () => _openLoginDialog(context),
-                          icon: const Icon(Icons.login_rounded, size: 16),
-                          label: Text(strings.login),
                         ),
+                      ],
                     ],
                   ),
                 ),
@@ -332,7 +326,7 @@ class _AppShellState extends State<AppShell> {
       (AppSection.movies, Icons.movie_rounded, strings.navMovies),
       (AppSection.series, Icons.live_tv_rounded, strings.navSeries),
       (AppSection.search, Icons.search_rounded, strings.navSearch),
-      (AppSection.favorites, Icons.favorite_rounded, strings.navFavorites),
+      (AppSection.favorites, Icons.bookmarks_rounded, strings.navFavorites),
     ];
 
     final selectedIdx = primaryDestinations.indexWhere(
@@ -401,68 +395,43 @@ class _AppShellState extends State<AppShell> {
               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
             ),
           ),
-          const SizedBox(width: 6),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 112),
-            child: controller.session?.loggedIn == true
-                ? FilledButton.tonal(
-                    key: const ValueKey('topbar_account_btn'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 32),
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          if (controller.session?.loggedIn == true) ...[
+            const SizedBox(width: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 112),
+              child: FilledButton.tonal(
+                key: const ValueKey('topbar_account_btn'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 32),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: () => controller.selectSection(AppSection.settings),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.person_rounded,
+                      size: 15,
+                      color: controller.session?.isVip == true
+                          ? DelfanColors.accentAmber
+                          : null,
                     ),
-                    onPressed: () =>
-                        controller.selectSection(AppSection.settings),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.person_rounded,
-                          size: 15,
-                          color: controller.session?.isVip == true
-                              ? DelfanColors.accentAmber
-                              : null,
-                        ),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            _accountDisplayName(controller),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            softWrap: false,
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                        ),
-                      ],
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        _accountDisplayName(controller),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        softWrap: false,
+                        style: const TextStyle(fontSize: 12),
+                      ),
                     ),
-                  )
-                : FilledButton(
-                    key: const ValueKey('topbar_login_btn'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 32),
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    onPressed: () => _openLoginDialog(context),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.login_rounded, size: 15),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            strings.login,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            softWrap: false,
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-          ),
+                  ],
+                ),
+              ),
+            ),
+          ],
           if (!isSettingsTopLevel)
             IconButton(
               key: const ValueKey('mobile_settings_btn'),
@@ -572,11 +541,20 @@ class _AppShellState extends State<AppShell> {
     return s.name.isNotEmpty ? s.name : s.userName;
   }
 
-  void _openLoginDialog(BuildContext context) {
-    showDialog<bool>(
-      context: context,
-      builder: (_) => const LoginDialog(),
-    );
+  Future<void> _openUpdateAction(
+    BuildContext context,
+    AppStateController controller,
+    AppStrings strings,
+    String url,
+  ) async {
+    final opened = await controller.openUpdateUrl(url);
+    if (!opened && context.mounted) {
+      await Clipboard.setData(ClipboardData(text: url));
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(strings.linkCopiedNotice)),
+      );
+    }
   }
 
   List<Widget> _buildStatusBanners(
@@ -585,7 +563,59 @@ class _AppShellState extends State<AppShell> {
     required bool isCompact,
   }) {
     final hPad = isCompact ? 14.0 : 20.0;
+    final updateInfo = controller.latestReleaseInfo;
     return [
+      if (controller.hasVisibleUpdateBanner && updateInfo != null)
+        Container(
+          key: const ValueKey('update_available_banner'),
+          width: double.infinity,
+          color: DelfanColors.accentAmber.withValues(alpha: 0.16),
+          padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 8),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.system_update_alt_rounded,
+                size: 18,
+                color: DelfanColors.accentAmber,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  strings.updateAvailableBanner(updateInfo.latestVersion),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: DelfanColors.accentAmber,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton.tonal(
+                key: const ValueKey('update_banner_download_btn'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 32),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: () => _openUpdateAction(
+                  context,
+                  controller,
+                  strings,
+                  updateInfo.bestActionUrl,
+                ),
+                child: Text(strings.downloadUpdate),
+              ),
+              IconButton(
+                key: const ValueKey('update_banner_dismiss_btn'),
+                visualDensity: VisualDensity.compact,
+                onPressed: controller.dismissUpdateBanner,
+                icon: const Icon(Icons.close_rounded, size: 16),
+              ),
+            ],
+          ),
+        ),
       if (controller.isVpnBlocked)
         Container(
           key: const ValueKey('vpn_blocked_banner'),

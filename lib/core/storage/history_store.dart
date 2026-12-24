@@ -163,6 +163,65 @@ class FileHistoryStore implements HistoryStoreInterface {
   }
 
   @override
+  void unmarkLinkWatched(String mediaId, String linkId) {
+    if (mediaId.isEmpty || linkId.isEmpty) {
+      return;
+    }
+    _ensureLoaded();
+    final set = _watchedLinks[mediaId];
+    if (set == null || !set.remove(linkId)) {
+      return;
+    }
+    if (set.isEmpty) {
+      _watchedLinks.remove(mediaId);
+    }
+    _persistCache();
+  }
+
+  @override
+  void markLinksWatched(String mediaId, Iterable<String> linkIds) {
+    if (mediaId.isEmpty) {
+      return;
+    }
+    _ensureLoaded();
+    final cleanIds = linkIds.where((id) => id.isNotEmpty).toList();
+    if (cleanIds.isEmpty) {
+      return;
+    }
+    final set = _watchedLinks.putIfAbsent(mediaId, () => <String>{});
+    final before = set.length;
+    set.addAll(cleanIds);
+    if (set.length != before) {
+      _persistCache();
+    }
+  }
+
+  @override
+  void unmarkLinksWatched(String mediaId, Iterable<String> linkIds) {
+    if (mediaId.isEmpty) {
+      return;
+    }
+    _ensureLoaded();
+    final set = _watchedLinks[mediaId];
+    if (set == null) {
+      return;
+    }
+    var changed = false;
+    for (final id in linkIds) {
+      if (id.isNotEmpty && set.remove(id)) {
+        changed = true;
+      }
+    }
+    if (!changed) {
+      return;
+    }
+    if (set.isEmpty) {
+      _watchedLinks.remove(mediaId);
+    }
+    _persistCache();
+  }
+
+  @override
   bool isLinkWatched(String mediaId, String linkId) {
     _ensureLoaded();
     return _watchedLinks[mediaId]?.contains(linkId) ?? false;
@@ -172,6 +231,35 @@ class FileHistoryStore implements HistoryStoreInterface {
   Set<String> watchedLinksFor(String mediaId) {
     _ensureLoaded();
     return Set<String>.unmodifiable(_watchedLinks[mediaId] ?? const <String>{});
+  }
+
+  @override
+  Map<String, Set<String>> loadAllWatchedLinks() {
+    _ensureLoaded();
+    return _watchedLinks.map(
+      (k, v) => MapEntry<String, Set<String>>(k, Set<String>.unmodifiable(v)),
+    );
+  }
+
+  @override
+  void replaceAll({
+    required List<WatchProgressEntry> continueWatching,
+    required Map<String, Set<String>> watchedLinks,
+  }) {
+    final sorted = List<WatchProgressEntry>.from(continueWatching)
+      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    _continueWatching = sorted.take(40).toList();
+    final cleanWatched = <String, Set<String>>{};
+    watchedLinks.forEach((mediaId, ids) {
+      if (mediaId.isEmpty) return;
+      final cleanIds = ids.where((id) => id.isNotEmpty).toSet();
+      if (cleanIds.isNotEmpty) {
+        cleanWatched[mediaId] = cleanIds;
+      }
+    });
+    _watchedLinks = cleanWatched;
+    _loaded = true;
+    _persistCache();
   }
 
   @override

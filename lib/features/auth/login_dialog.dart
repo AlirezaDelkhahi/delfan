@@ -56,7 +56,16 @@ class _LoginDialogState extends State<LoginDialog> {
           constraints: const BoxConstraints(maxWidth: 360),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Text(
+                strings.loginDialogHint,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: DelfanColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 12),
               TextField(
                 key: const ValueKey('login_phone_field'),
                 controller: _phoneCtrl,

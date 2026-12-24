@@ -10,7 +10,10 @@ import 'core/api/delfan_exceptions.dart';
 import 'core/player/external_player_launcher.dart';
 import 'core/storage/config_store.dart';
 import 'core/storage/history_store.dart';
+import 'core/storage/library_store.dart';
 import 'core/storage/storage_paths.dart';
+import 'core/update/external_url_launcher.dart';
+import 'core/update/github_update_checker.dart';
 import 'features/shell/app_state_controller.dart';
 
 Future<void> main() async {
@@ -40,16 +43,23 @@ Future<void> main() async {
   }
 
   final historyStore = FileHistoryStore(filePath: paths.historyPath);
+  final libraryStore = FileLibraryStore(filePath: paths.libraryPath);
   final apiClient = DelfanClient(configStore: configStore);
   final externalPlayer = ExternalPlayerLauncher(
     subtitleTempRoot: subtitleCacheDir,
   );
+  final updateChecker = GitHubUpdateChecker();
+  const externalUrlLauncher = PlatformExternalUrlLauncher();
 
   final appController = AppStateController(
     api: apiClient,
     configStore: configStore,
     historyStore: historyStore,
+    libraryStore: libraryStore,
     externalPlayer: externalPlayer,
+    updateChecker: updateChecker,
+    externalUrlLauncher: externalUrlLauncher,
+    configFilePath: paths.configPath,
     initialWarning: startupWarning,
   )..initialize();
 

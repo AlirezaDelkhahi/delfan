@@ -95,8 +95,55 @@ class DetailsScreen extends StatelessWidget {
               label: Text(strings.back),
             ),
             const Spacer(),
+            if (details.isMovie) ...[
+              IconButton.filledTonal(
+                key: const ValueKey('details_toggle_watched_btn'),
+                tooltip: controller.isMediaWatched(details.videoId)
+                    ? strings.markUnwatched
+                    : strings.markWatched,
+                onPressed: () =>
+                    controller.toggleMediaLinksWatched(details.videoId, links),
+                icon: Icon(
+                  controller.isMediaWatched(details.videoId)
+                      ? Icons.check_circle_rounded
+                      : Icons.check_circle_outline_rounded,
+                  color: controller.isMediaWatched(details.videoId)
+                      ? DelfanColors.success
+                      : Colors.white,
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
+            IconButton.filledTonal(
+              key: const ValueKey('details_library_btn'),
+              tooltip: controller.isSaved(details.videoId)
+                  ? strings.inLibrary
+                  : strings.addToLibrary,
+              onPressed: () => controller.toggleSavedFor(
+                MediaItem(
+                  videoId: details.videoId,
+                  title: details.title,
+                  year: details.year,
+                  imdb: details.imdb,
+                  thumbnailUrl: details.thumbnailUrl,
+                  isMovie: details.isMovie,
+                ),
+              ),
+              icon: Icon(
+                controller.isSaved(details.videoId)
+                    ? Icons.bookmark_rounded
+                    : Icons.bookmark_border_rounded,
+                color: controller.isSaved(details.videoId)
+                    ? DelfanColors.accentAmber
+                    : Colors.white,
+              ),
+            ),
+            const SizedBox(width: 8),
             IconButton.filledTonal(
               key: const ValueKey('details_fav_btn'),
+              tooltip: controller.isFavorite(details.videoId)
+                  ? strings.likedTitle
+                  : strings.likeTitle,
               onPressed: () => controller.toggleFavoriteFor(
                 MediaItem(
                   videoId: details.videoId,
@@ -108,10 +155,10 @@ class DetailsScreen extends StatelessWidget {
                 ),
               ),
               icon: Icon(
-                details.isFavorite
+                controller.isFavorite(details.videoId)
                     ? Icons.favorite_rounded
                     : Icons.favorite_border_rounded,
-                color: details.isFavorite
+                color: controller.isFavorite(details.videoId)
                     ? DelfanColors.accentCrimson
                     : Colors.white,
               ),
@@ -226,9 +273,48 @@ class DetailsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 20),
         if (!details.isMovie && details.seasons.isNotEmpty) ...[
-          Text(
-            strings.seasonsLabel,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              Text(
+                strings.seasonsLabel,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              if (links.isNotEmpty)
+                Builder(
+                  builder: (context) {
+                    final seasonWatched = controller.isSeasonFullyWatched(
+                      details.videoId,
+                      links,
+                    );
+                    return TextButton.icon(
+                      key: const ValueKey('season_toggle_watched_btn'),
+                      onPressed: () => controller.setSeasonWatched(
+                        details.videoId,
+                        links,
+                        watched: !seasonWatched,
+                      ),
+                      icon: Icon(
+                        seasonWatched
+                            ? Icons.remove_done_rounded
+                            : Icons.done_all_rounded,
+                        size: 18,
+                      ),
+                      label: Text(
+                        seasonWatched
+                            ? strings.markSeasonUnwatched
+                            : strings.markSeasonWatched,
+                      ),
+                    );
+                  },
+                ),
+            ],
           ),
           const SizedBox(height: 10),
           Wrap(
@@ -320,6 +406,10 @@ class DetailsScreen extends StatelessWidget {
                     onSelect: () => controller.selectLink(link.id),
                     onPlay: () =>
                         controller.playWithDefaultPlayer(linkOverride: link),
+                    onToggleWatched: () => controller.toggleLinkWatched(
+                      details.videoId,
+                      link.id,
+                    ),
                   ),
                 ),
             ],
@@ -402,13 +492,23 @@ class DetailsScreen extends StatelessWidget {
                   item: item,
                   width: isCompact ? 136 : 168,
                   isFavorite: controller.isFavorite(item.videoId),
+                  isSaved: controller.isSaved(item.videoId),
                   isWatched: controller.isMediaWatched(item.videoId),
                   watchedLabel: strings.watchedTag,
                   onTap: () => controller.openDetails(item.videoId),
                   onToggleFavorite: () => controller.toggleFavoriteFor(item),
+                  onToggleSaved: () => controller.toggleSavedFor(item),
                 );
               },
             ),
+          ),
+        ],
+        if (details.comments.isNotEmpty) ...[
+          const SizedBox(height: 28),
+          _CommentsSection(
+            key: ValueKey('details_comments_${details.videoId}'),
+            comments: details.comments,
+            strings: strings,
           ),
         ],
       ],
@@ -625,6 +725,7 @@ class _LinkRowTile extends StatelessWidget {
     required this.isWatched,
     required this.onSelect,
     required this.onPlay,
+    required this.onToggleWatched,
   });
 
   final MediaLink link;
@@ -633,6 +734,7 @@ class _LinkRowTile extends StatelessWidget {
   final bool isWatched;
   final VoidCallback onSelect;
   final VoidCallback onPlay;
+  final VoidCallback onToggleWatched;
 
   @override
   Widget build(BuildContext context) {
@@ -658,7 +760,26 @@ class _LinkRowTile extends StatelessWidget {
         ),
     ];
 
+    final watchedBtn = IconButton(
+      key: ValueKey('link_toggle_watched_${link.id}'),
+      tooltip: isWatched ? strings.markUnwatched : strings.markWatched,
+      visualDensity: isCompact ? VisualDensity.compact : null,
+      constraints: isCompact
+          ? const BoxConstraints(minWidth: 34, minHeight: 34)
+          : null,
+      padding: isCompact ? const EdgeInsets.all(4) : null,
+      onPressed: onToggleWatched,
+      icon: Icon(
+        isWatched
+            ? Icons.check_circle_rounded
+            : Icons.check_circle_outline_rounded,
+        size: 20,
+        color: isWatched ? DelfanColors.success : DelfanColors.textMuted,
+      ),
+    );
+
     final playButton = IconButton(
+      visualDensity: isCompact ? VisualDensity.compact : null,
       onPressed: isDisabled ? null : onPlay,
       icon: const Icon(Icons.play_circle_fill_rounded),
       color: DelfanColors.accentAmber,
@@ -724,15 +845,194 @@ class _LinkRowTile extends StatelessWidget {
         ),
         subtitle: subtitleWidget,
         trailing: isCompact
-            ? playButton
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  watchedBtn,
+                  playButton,
+                ],
+              )
             : Wrap(
-                spacing: 8,
+                spacing: 6,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   ...statusBadges,
+                  watchedBtn,
                   playButton,
                 ],
               ),
+      ),
+    );
+  }
+}
+
+class _CommentsSection extends StatefulWidget {
+  const _CommentsSection({
+    super.key,
+    required this.comments,
+    required this.strings,
+  });
+
+  final List<CommentItem> comments;
+  final AppStrings strings;
+
+  @override
+  State<_CommentsSection> createState() => _CommentsSectionState();
+}
+
+class _CommentsSectionState extends State<_CommentsSection> {
+  static const int _pageSize = 10;
+  int _visibleCount = _pageSize;
+  final Set<int> _revealedSpoilers = <int>{};
+
+  @override
+  Widget build(BuildContext context) {
+    final total = widget.comments.length;
+    final visible = _visibleCount < total ? _visibleCount : total;
+
+    return Column(
+      key: const ValueKey('details_comments_section'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '${widget.strings.commentsSection} ($total)',
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 12),
+        for (var i = 0; i < visible; i++) ...[
+          _buildCommentCard(i, widget.comments[i]),
+          const SizedBox(height: 10),
+        ],
+        if (visible < total)
+          Center(
+            child: OutlinedButton.icon(
+              key: const ValueKey('comments_show_more_btn'),
+              onPressed: () => setState(() => _visibleCount += _pageSize),
+              icon: const Icon(Icons.expand_more_rounded),
+              label: Text(widget.strings.showMoreComments),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildCommentCard(int index, CommentItem item) {
+    final displayName = item.name.isNotEmpty ? item.name : 'User';
+    final initial = displayName.characters.first.toUpperCase();
+    final hideBody = item.isSpoiler && !_revealedSpoilers.contains(index);
+
+    return Container(
+      key: ValueKey('comment_card_$index'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: DelfanColors.card,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: DelfanColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 15,
+                backgroundColor: DelfanColors.accentAmber.withValues(
+                  alpha: 0.18,
+                ),
+                child: Text(
+                  initial,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: DelfanColors.accentAmber,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (item.date.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Text(
+                  item.date,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: DelfanColors.textMuted,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          if (item.comment.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            if (hideBody)
+              OutlinedButton.icon(
+                key: ValueKey('comment_spoiler_reveal_$index'),
+                onPressed: () => setState(() => _revealedSpoilers.add(index)),
+                icon: const Icon(
+                  Icons.visibility_off_rounded,
+                  size: 16,
+                  color: DelfanColors.accentAmber,
+                ),
+                label: Text(widget.strings.spoilerWarning),
+              )
+            else
+              Text(
+                item.comment,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  height: 1.55,
+                  color: DelfanColors.textSecondary,
+                ),
+              ),
+          ],
+          if (item.adminReply.isNotEmpty && !hideBody) ...[
+            const SizedBox(height: 10),
+            Container(
+              key: ValueKey('comment_admin_reply_$index'),
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: DelfanColors.accentAmber.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: DelfanColors.accentAmber.withValues(alpha: 0.35),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.strings.adminReplyLabel,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: DelfanColors.accentAmber,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    item.adminReply,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      height: 1.5,
+                      color: DelfanColors.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

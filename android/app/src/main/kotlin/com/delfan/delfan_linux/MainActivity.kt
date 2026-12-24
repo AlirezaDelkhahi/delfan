@@ -13,6 +13,37 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val EXTERNAL_PLAYER_CHANNEL = "com.delfan/external_player"
         private const val VLC_PACKAGE = "org.videolan.vlc"
+        private const val REPO_OWNER = "alirezadelkhahi"
+        private const val REPO_NAME = "delfan"
+        private val UNSAFE_URL_CHARS = Regex("[\\x00-\\x20\\x7f\"\\\\]")
+        private val ENCODED_TRAVERSAL = Regex("%(?:2e|2f|5c)", RegexOption.IGNORE_CASE)
+    }
+
+    private fun isAllowedReleaseUrl(rawUrl: String): Uri? {
+        if (rawUrl.isEmpty() ||
+            UNSAFE_URL_CHARS.containsMatchIn(rawUrl) ||
+            ENCODED_TRAVERSAL.containsMatchIn(rawUrl)
+        ) {
+            return null
+        }
+        val parsedUri = runCatching { Uri.parse(rawUrl) }.getOrNull() ?: return null
+        if (parsedUri.scheme?.lowercase() != "https") return null
+        if (!parsedUri.userInfo.isNullOrEmpty()) return null
+        if (parsedUri.port != -1 && parsedUri.port != 443) return null
+        if (parsedUri.host?.lowercase() != "github.com") return null
+        val rawPath = parsedUri.encodedPath ?: return null
+        if (!rawPath.startsWith("/")) return null
+        val segments = rawPath.substring(1).split("/")
+        if (segments.size < 4) return null
+        if (segments.any { it.isEmpty() || it == "." || it == ".." }) return null
+        return if (segments[0].lowercase() == REPO_OWNER &&
+            segments[1].lowercase() == REPO_NAME &&
+            segments[2].lowercase() == "releases"
+        ) {
+            parsedUri
+        } else {
+            null
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -21,6 +52,24 @@ class MainActivity : FlutterActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             EXTERNAL_PLAYER_CHANNEL,
         ).setMethodCallHandler { call, result ->
+            if (call.method == "openUrl") {
+                val rawUrl = call.argument<String>("url")?.trim().orEmpty()
+                val parsedUri = isAllowedReleaseUrl(rawUrl)
+                if (parsedUri == null) {
+                    result.error("INVALID_URL", "Only HTTPS GitHub release URLs are allowed.", null)
+                    return@setMethodCallHandler
+                }
+                val viewIntent = Intent(Intent.ACTION_VIEW, parsedUri).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                try {
+                    startActivity(viewIntent)
+                    result.success(true)
+                } catch (exc: Exception) {
+                    result.error("LAUNCH_FAILED", exc.message ?: "Failed to open URL.", null)
+                }
+                return@setMethodCallHandler
+            }
             if (call.method != "openInVlc") {
                 result.notImplemented()
                 return@setMethodCallHandler

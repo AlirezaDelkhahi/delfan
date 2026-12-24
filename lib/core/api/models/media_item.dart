@@ -17,6 +17,17 @@ class MediaItem {
   final String thumbnailUrl;
   final bool? isMovie;
 
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'videos_id': videoId,
+      'title': title,
+      'year': year,
+      'imdb': imdb,
+      'thumbnail_url': thumbnailUrl,
+      if (isMovie != null) 'is_movie': isMovie! ? '1' : '0',
+    };
+  }
+
   factory MediaItem.fromMap(Map<String, dynamic> map, {bool? defaultIsMovie}) {
     String pick(List<String> keys) {
       for (final k in keys) {

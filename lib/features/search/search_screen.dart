@@ -195,6 +195,54 @@ class _SearchScreenState extends State<SearchScreen> {
                   ],
                 ],
               ),
+              if (controller.recentSearches.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  key: const ValueKey('recent_searches_bar'),
+                  width: double.infinity,
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        '${strings.recentSearchesLabel}:',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: DelfanColors.textSecondary,
+                        ),
+                      ),
+                      for (var i = 0; i < controller.recentSearches.length; i++)
+                        InputChip(
+                          key: ValueKey('recent_search_chip_$i'),
+                          label: Text(controller.recentSearches[i]),
+                          onPressed: () {
+                            final term = controller.recentSearches[i];
+                            _lastObservedControllerQuery = term;
+                            _queryCtrl.value = TextEditingValue(
+                              text: term,
+                              selection: TextSelection.collapsed(
+                                offset: term.length,
+                              ),
+                            );
+                            controller.updateSearchQuery(
+                              q.copyWith(query: term),
+                            );
+                            controller.runSearch(reset: true);
+                          },
+                          onDeleted: () => controller.removeRecentSearch(
+                            controller.recentSearches[i],
+                          ),
+                        ),
+                      TextButton(
+                        key: const ValueKey('recent_searches_clear_btn'),
+                        onPressed: controller.clearRecentSearches,
+                        child: Text(strings.clearRecentSearches),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               if (_showFilters) ...[
                 const SizedBox(height: 12),
                 ConstrainedBox(
@@ -551,6 +599,7 @@ class _SearchScreenState extends State<SearchScreen> {
                                   isFavorite: controller.isFavorite(
                                     item.videoId,
                                   ),
+                                  isSaved: controller.isSaved(item.videoId),
                                   isWatched: controller.isMediaWatched(
                                     item.videoId,
                                   ),
@@ -560,6 +609,8 @@ class _SearchScreenState extends State<SearchScreen> {
                                   ),
                                   onToggleFavorite: () =>
                                       controller.toggleFavoriteFor(item),
+                                  onToggleSaved: () =>
+                                      controller.toggleSavedFor(item),
                                 );
                               },
                               childCount: controller.searchResults.length,

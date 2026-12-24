@@ -12,8 +12,20 @@ class AppStrings {
   String get navMovies => tr('Movies', 'فیلم‌ها');
   String get navSeries => tr('Series', 'سریال‌ها');
   String get navSearch => tr('Search', 'جستجو');
-  String get navFavorites => tr('Favorites', 'علاقه‌مندی‌ها');
+  String get navFavorites => tr('My Library', 'کتابخانه من');
   String get navSettings => tr('Settings', 'تنظیمات');
+
+  String get watchlistTab => tr('Watchlist', 'لیست تماشا');
+  String get likedTab => tr('Liked', 'پسندیده‌ها');
+  String get allTypes => tr('All', 'همه');
+  String get addToLibrary => tr('Save to Library', 'ذخیره در کتابخانه');
+  String get inLibrary => tr('In Library', 'در کتابخانه');
+  String get likeTitle => tr('Like', 'پسندیدن');
+  String get likedTitle => tr('Liked', 'پسندیده شده');
+  String get emptyLibraryHint => tr(
+    'Save or like any movie or series — no account needed.',
+    'هر فیلم یا سریالی را ذخیره یا لایک کنید — بدون نیاز به حساب کاربری.',
+  );
 
   String get searchPlaceholder =>
       tr('Search movies, series, actors...', 'جستجوی فیلم، سریال، بازیگر...');
@@ -130,7 +142,15 @@ class AppStrings {
   String get cancel => tr('Cancel', 'انصراف');
 
   String get accountSection =>
-      tr('Account & Subscription', 'حساب کاربری و اشتراک');
+      tr('Optional VIP Account', 'حساب ویژه (اختیاری)');
+  String get accountOptionalHint => tr(
+    'No account is needed to watch free links, like titles, or save your Watchlist. Sign in only if you have a Delfan VIP subscription for locked links or want optional server sync.',
+    'برای تماشای لینک‌های رایگان، پسندیدن عناوین و ذخیره در کتابخانه نیازی به حساب کاربری نیست. فقط در صورت داشتن اشتراک ویژه دلفان یا برای همگام‌سازی اختیاری وارد شوید.',
+  );
+  String get loginDialogHint => tr(
+    'Optional: for existing Delfan VIP accounts only.',
+    'اختیاری: فقط برای کاربران دارای اشتراک ویژه دلفان.',
+  );
   String get refreshAccount =>
       tr('Refresh Subscription', 'بروزرسانی وضعیت اشتراک');
   String get subscriptionExpiry => tr('Subscription Expiry', 'انقضای اشتراک');
@@ -140,6 +160,80 @@ class AppStrings {
   String get catalogTitleLanguage =>
       tr('Catalog Title Language', 'زبان عناوین فیلم و سریال');
   String get defaultPlayerLabel => tr('Default Player', 'پلیر پیش‌فرض');
+  String get preferredQualityLabel =>
+      tr('Preferred Quality', 'کیفیت پیش‌فرض');
+  String get preferredTrackLabel =>
+      tr('Preferred Audio / Sub', 'صدا / زیرنویس پیش‌فرض');
+  String get prefAuto => tr('Auto', 'خودکار');
+  String get prefSubbed => tr('Subtitled', 'زیرنویس');
+  String get prefDubbed => tr('Dubbed', 'دوبله فارسی');
+  String get subtitleSizeLabel => tr('Subtitle Size', 'اندازه زیرنویس');
+  String get subSizeSmall => tr('Small', 'کوچک');
+  String get subSizeMedium => tr('Medium', 'متوسط');
+  String get subSizeLarge => tr('Large', 'بزرگ');
+  String get subtitleSyncLabel => tr('Subtitle Delay', 'تنظیم زمان زیرنویس');
+  String get subtitleSettingsTitle =>
+      tr('Timing & Size', 'زمان‌بندی و اندازه');
+  String get resetLabel => tr('Reset', 'بازنشانی');
+  String get commentsSection => tr('User Comments', 'نظرات کاربران');
+  String get spoilerWarning => tr(
+    'Contains spoiler — Tap to reveal',
+    'حاوی اسپویل — برای نمایش ضربه بزنید',
+  );
+  String get adminReplyLabel => tr('Admin Reply', 'پاسخ ادمین');
+  String get showMoreComments =>
+      tr('Show more comments', 'نمایش نظرات بیشتر');
+  String get markWatched => tr('Mark Watched', 'علامت دیده‌شده');
+  String get markUnwatched => tr('Mark Unwatched', 'حذف علامت دیده‌شده');
+  String get markSeasonWatched =>
+      tr('Mark Season Watched', 'علامت کل فصل دیده‌شده');
+  String get markSeasonUnwatched =>
+      tr('Mark Season Unwatched', 'حذف علامت کل فصل');
+  String get removeContinueWatching =>
+      tr('Remove from Continue Watching', 'حذف از ادامه تماشا');
+  String get upNextLabel => tr('Up Next', 'قسمت بعدی');
+  String get playNowLabel => tr('Play Now', 'پخش الان');
+  String get recentSearchesLabel => tr('Recent Searches', 'جستجوهای اخیر');
+  String get clearRecentSearches => tr('Clear', 'پاک کردن');
+  String get backupSection => tr('Backup & Transfer', 'پشتیبان‌گیری و انتقال');
+  String get backupHint => tr(
+    'Export or import your Watchlist, Likes, Watched badges, Continue Watching, and preferences across Linux, Windows, and Android. Account tokens and device IDs are never included.',
+    'لیست تماشا، پسندیده‌ها، تاریخچه تماشا و تنظیمات خود را بدون نیاز به حساب بین لینوکس، ویندوز و اندروید منتقل کنید. اطلاعات حساب و توکن‌ها هرگز در فایل پشتیبان قرار نمی‌گیرند.',
+  );
+  String get exportBackup => tr('Export Backup', 'خروجی پشتیبان');
+  String get importBackup => tr('Import Backup', 'بازیابی پشتیبان');
+  String get copyJson => tr('Copy JSON', 'کپی JSON');
+  String get pasteBackupJson =>
+      tr('Paste backup JSON here...', 'متن JSON پشتیبان را اینجا بچسبانید...');
+  String get loadBackupFile =>
+      tr('Load delfan-backup.json', 'بارگذاری فایل پشتیبان محلی');
+  String get backupFileNotFound =>
+      tr('delfan-backup.json not found.', 'فایل delfan-backup.json یافت نشد.');
+  String get mergeMode => tr('Merge', 'ادغام');
+  String get replaceMode => tr('Replace', 'جایگزینی');
+  String get backupExportedNotice => tr(
+    'Backup created. Copy the JSON or use the saved file.',
+    'فایل پشتیبان ساخته شد. می‌توانید JSON را کپی کنید یا از فایل ذخیره‌شده استفاده کنید.',
+  );
+  String get backupImportedNotice =>
+      tr('Backup imported successfully.', 'پشتیبان با موفقیت بازیابی شد.');
+  String get updatesSection => tr('App Updates', 'بروزرسانی برنامه');
+  String get currentVersionLabel => tr('Current Version', 'نسخه فعلی');
+  String get checkForUpdates => tr('Check for Updates', 'بررسی بروزرسانی');
+  String get checkingUpdates => tr('Checking...', 'در حال بررسی...');
+  String updateAvailableBanner(String version) =>
+      tr('Update v$version available', 'نسخه جدید v$version در دسترس است');
+  String get downloadUpdate => tr('Download', 'دانلود');
+  String get openReleasePage => tr('Release Page', 'صفحه انتشار');
+  String get copyLink => tr('Copy Link', 'کپی لینک');
+  String get upToDateMessage =>
+      tr('You are on the latest version.', 'شما از آخرین نسخه استفاده می‌کنید.');
+  String get updateCheckFailed => tr(
+    'Could not check for updates right now.',
+    'امکان بررسی بروزرسانی در این لحظه وجود ندارد.',
+  );
+  String get linkCopiedNotice =>
+      tr('Link copied to clipboard.', 'لینک در کلیپ‌بورد کپی شد.');
   String get customPlayerPathLabel =>
       tr('Custom Player Executable Path', 'مسیر فایل اجرایی پلیر دلخواه');
   String get customPlayerFound =>

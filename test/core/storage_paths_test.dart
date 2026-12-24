@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:delfan_linux/core/storage/config_store.dart';
 import 'package:delfan_linux/core/storage/history_store.dart';
 import 'package:delfan_linux/core/storage/history_store_interface.dart';
+import 'package:delfan_linux/core/storage/library_store.dart';
 import 'package:delfan_linux/core/storage/storage_paths.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -22,6 +23,7 @@ void main() {
       expect(providerCalled, isFalse);
       expect(paths.configPath, defaultConfigFilePath());
       expect(paths.historyPath, defaultHistoryFilePath());
+      expect(paths.libraryPath, defaultLibraryFilePath());
       expect(
         paths.configPath,
         endsWith(p.join('.config', 'delfan-linux', 'config.json')),
@@ -29,6 +31,10 @@ void main() {
       expect(
         paths.historyPath,
         endsWith(p.join('.config', 'delfan-linux', 'history.json')),
+      );
+      expect(
+        paths.libraryPath,
+        endsWith(p.join('.config', 'delfan-linux', 'library.json')),
       );
     });
 
@@ -47,6 +53,7 @@ void main() {
 
       expect(paths.configPath, p.join(tmpDir.path, 'config.json'));
       expect(paths.historyPath, p.join(tmpDir.path, 'history.json'));
+      expect(paths.libraryPath, p.join(tmpDir.path, 'library.json'));
 
       final configStore = FileConfigStore(filePath: paths.configPath);
       final loadedConfig = configStore.load();
@@ -96,6 +103,7 @@ void main() {
       );
       expect(winPaths.configPath, p.join(tmpDir.path, 'config.json'));
       expect(winPaths.historyPath, p.join(tmpDir.path, 'history.json'));
+      expect(winPaths.libraryPath, p.join(tmpDir.path, 'library.json'));
 
       var providerCalled = false;
       final linuxPaths = await resolveStoragePaths(
@@ -108,6 +116,7 @@ void main() {
       expect(providerCalled, isFalse);
       expect(linuxPaths.configPath, defaultConfigFilePath());
       expect(linuxPaths.historyPath, defaultHistoryFilePath());
+      expect(linuxPaths.libraryPath, defaultLibraryFilePath());
     });
   });
 }

@@ -608,7 +608,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.byKey(const ValueKey('topbar_login_btn')));
+        await tester.tap(find.byKey(const ValueKey('mobile_settings_btn')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('settings_login_btn')));
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('login_phone_field')), findsOneWidget);
 

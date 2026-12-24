@@ -133,11 +133,61 @@ class InMemoryHistoryStore implements HistoryStoreInterface {
   }
 
   @override
+  void unmarkLinkWatched(String mediaId, String linkId) {
+    final set = watched[mediaId];
+    if (set == null) return;
+    set.remove(linkId);
+    if (set.isEmpty) {
+      watched.remove(mediaId);
+    }
+  }
+
+  @override
+  void markLinksWatched(String mediaId, Iterable<String> linkIds) {
+    final clean = linkIds.where((id) => id.isNotEmpty).toList();
+    if (clean.isEmpty) return;
+    watched.putIfAbsent(mediaId, () => <String>{}).addAll(clean);
+  }
+
+  @override
+  void unmarkLinksWatched(String mediaId, Iterable<String> linkIds) {
+    final set = watched[mediaId];
+    if (set == null) return;
+    for (final id in linkIds) {
+      set.remove(id);
+    }
+    if (set.isEmpty) {
+      watched.remove(mediaId);
+    }
+  }
+
+  @override
   bool isLinkWatched(String mediaId, String linkId) =>
       watched[mediaId]?.contains(linkId) ?? false;
 
   @override
   Set<String> watchedLinksFor(String mediaId) => watched[mediaId] ?? <String>{};
+
+  @override
+  Map<String, Set<String>> loadAllWatchedLinks() => watched.map(
+        (k, v) => MapEntry<String, Set<String>>(k, Set<String>.from(v)),
+      );
+
+  @override
+  void replaceAll({
+    required List<WatchProgressEntry> continueWatching,
+    required Map<String, Set<String>> watchedLinks,
+  }) {
+    entries
+      ..clear()
+      ..addAll(continueWatching);
+    watched.clear();
+    watchedLinks.forEach((k, v) {
+      if (v.isNotEmpty) {
+        watched[k] = Set<String>.from(v);
+      }
+    });
+  }
 
   @override
   void removeEntry(String mediaId) =>
@@ -394,7 +444,7 @@ void main() {
       expect(ext.lastCustomPath, '/usr/bin/celluloid');
     });
 
-    test('toggleFavoriteFor rollback restores both favoriteIds and filteredFavorites', () async {
+    test('toggleFavoriteFor persists local-first like even if remote sync fails', () async {
       final controller = AppStateController(
         api: _FailingFavApi(),
         configStore: InMemoryConfigStore(),
@@ -408,9 +458,9 @@ void main() {
       const newItem = MediaItem(videoId: 'f2', title: 'New Fav', isMovie: true);
       await controller.toggleFavoriteFor(newItem);
 
-      expect(controller.isFavorite('f2'), isFalse);
-      expect(controller.filteredFavorites.map((e) => e.videoId), ['f1']);
-      expect(controller.errorMessage, contains('Toggle failed'));
+      expect(controller.isFavorite('f2'), isTrue);
+      expect(controller.filteredFavorites.map((e) => e.videoId), ['f2', 'f1']);
+      expect(controller.errorMessage, isNull);
     });
 
     test('masks androidId, clears state on logout, and ignores stale openDetails responses', () async {

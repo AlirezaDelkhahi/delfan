@@ -14,8 +14,14 @@ import '../../core/api/models/vitrin_data.dart';
 import '../../core/api/protocol.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/player/external_player_interface.dart';
+import '../../core/player/link_preference.dart';
+import '../../core/storage/backup_service.dart';
+import '../../core/storage/config_store.dart';
 import '../../core/storage/config_store_interface.dart';
 import '../../core/storage/history_store_interface.dart';
+import '../../core/storage/library_store_interface.dart';
+import '../../core/update/external_url_launcher.dart';
+import '../../core/update/update_checker_interface.dart';
 
 enum AppSection {
   home,
@@ -25,6 +31,10 @@ enum AppSection {
   favorites,
   settings,
 }
+
+enum LibraryMode { watchlist, liked }
+
+enum LibraryMediaFilter { all, movies, series }
 
 class ActivePlaybackSession {
   const ActivePlaybackSession({
@@ -64,6 +74,10 @@ class AppStateController extends ChangeNotifier {
     required ConfigStoreInterface configStore,
     required HistoryStoreInterface historyStore,
     required ExternalPlayerInterface externalPlayer,
+    LibraryStoreInterface? libraryStore,
+    UpdateCheckerInterface? updateChecker,
+    ExternalUrlLauncherInterface? externalUrlLauncher,
+    String? configFilePath,
     String? initialWarning,
     bool? supportsExternalPlayers,
     bool? supportsVlcPlayer,
@@ -71,7 +85,12 @@ class AppStateController extends ChangeNotifier {
   }) : _api = api,
        _configStore = configStore,
        _historyStore = historyStore,
+       _libraryStore = libraryStore ?? InMemoryLibraryStore(),
        _externalPlayer = externalPlayer,
+       _updateChecker = updateChecker ?? const NoopUpdateChecker(),
+       _externalUrlLauncher =
+           externalUrlLauncher ?? const PlatformExternalUrlLauncher(),
+       _configFilePath = configFilePath ?? defaultConfigFilePath(),
        _supportsVlcPlayer =
            supportsVlcPlayer ?? supportsExternalPlayers ?? (!Platform.isIOS),
        _supportsDesktopExternalPlayers = supportsDesktopExternalPlayers ??
@@ -79,6 +98,7 @@ class AppStateController extends ChangeNotifier {
            (!Platform.isAndroid && !Platform.isIOS) {
     _config = _configStore.load();
     _continueWatching = _historyStore.loadContinueWatching();
+    _syncLibraryFromStore();
     if (initialWarning != null && initialWarning.isNotEmpty) {
       _errorMessage = initialWarning;
     }
@@ -87,7 +107,12 @@ class AppStateController extends ChangeNotifier {
   final DelfanApiInterface _api;
   final ConfigStoreInterface _configStore;
   final HistoryStoreInterface _historyStore;
+  final LibraryStoreInterface _libraryStore;
   final ExternalPlayerInterface _externalPlayer;
+  final UpdateCheckerInterface _updateChecker;
+  final ExternalUrlLauncherInterface _externalUrlLauncher;
+  final String _configFilePath;
+  final DelfanBackupService _backupService = const DelfanBackupService();
   final bool _supportsVlcPlayer;
   final bool _supportsDesktopExternalPlayers;
 
@@ -107,6 +132,8 @@ class AppStateController extends ChangeNotifier {
   int _detailsReqId = 0;
   int _favoritesReqId = 0;
   int _collectionReqId = 0;
+  int _sessionEpoch = 0;
+  final Map<String, int> _favToggleSeq = <String, int>{};
 
   String? _errorMessage;
   String? _statusMessage;
@@ -136,15 +163,30 @@ class AppStateController extends ChangeNotifier {
   bool _searchIsEnd = false;
   List<MediaItem> _searchResults = const [];
 
-  // Favorites state
-  List<MediaItem> _favorites = const [];
-  bool _favoritesMoviesTab = true;
+  // Local Library & Favorites state
+  List<MediaItem> _savedItems = const [];
+  final Set<String> _savedIds = <String>{};
+  List<MediaItem> _likedItems = const [];
+  final Set<String> _likedIds = <String>{};
+  List<MediaItem> _remoteFavorites = const [];
+  final Set<String> _remoteFavoriteIds = <String>{};
+  final Set<String> _locallyUnlikedIds = <String>{};
+  LibraryMode _libraryMode = LibraryMode.watchlist;
+  LibraryMediaFilter _libraryMediaFilter = LibraryMediaFilter.all;
   int _favoritesPage = 1;
-  bool _favoritesIsEnd = false;
-  final Set<String> _favoriteIds = <String>{};
+  bool _favoritesIsEnd = true;
+
+  // Recent searches
+  List<String> _recentSearches = const [];
 
   // Watch history
   List<WatchProgressEntry> _continueWatching = const [];
+
+  // In-app update state
+  AppUpdateInfo? _latestReleaseInfo;
+  bool _isCheckingUpdates = false;
+  bool _hasCheckedUpdates = false;
+  String? _updateCheckError;
 
   // Collection state
   CollectionItem? _activeCollection;
@@ -210,13 +252,74 @@ class AppStateController extends ChangeNotifier {
   bool get searchIsEnd => _searchIsEnd;
   List<MediaItem> get searchResults => _searchResults;
 
-  bool get favoritesMoviesTab => _favoritesMoviesTab;
+  LibraryMode get libraryMode => _libraryMode;
+  LibraryMediaFilter get libraryMediaFilter => _libraryMediaFilter;
+  bool get favoritesMoviesTab =>
+      _libraryMediaFilter == LibraryMediaFilter.movies;
   bool get favoritesIsEnd => _favoritesIsEnd;
-  List<MediaItem> get filteredFavorites {
-    return _favorites.where((item) {
-      final isMovie = item.isMovie ?? true;
-      return _favoritesMoviesTab ? isMovie : !isMovie;
-    }).toList();
+  List<MediaItem> get savedItems => _savedItems;
+  List<MediaItem> get likedItems => _mergedLikedItems();
+  List<String> get recentSearches => _recentSearches;
+
+  String get appVersion => _updateChecker.currentVersion;
+  AppUpdateInfo? get latestReleaseInfo => _latestReleaseInfo;
+  bool get isCheckingUpdates => _isCheckingUpdates;
+  bool get hasCheckedUpdates => _hasCheckedUpdates;
+  String? get updateCheckError => _updateCheckError;
+  bool get hasVisibleUpdateBanner {
+    final info = _latestReleaseInfo;
+    if (info == null || !info.hasUpdate) return false;
+    return _config.dismissedUpdateVersion != info.latestVersion;
+  }
+
+  List<MediaItem> _mergedLikedItems() {
+    final seen = <String>{};
+    final merged = <MediaItem>[];
+    for (final item in _likedItems) {
+      if (item.videoId.isNotEmpty && seen.add(item.videoId)) {
+        merged.add(item);
+      }
+    }
+    for (final item in _remoteFavorites) {
+      if (item.videoId.isNotEmpty &&
+          !_locallyUnlikedIds.contains(item.videoId) &&
+          seen.add(item.videoId)) {
+        merged.add(item);
+      }
+    }
+    return merged;
+  }
+
+  List<MediaItem> _applyMediaFilter(List<MediaItem> items) {
+    switch (_libraryMediaFilter) {
+      case LibraryMediaFilter.all:
+        return items;
+      case LibraryMediaFilter.movies:
+        return items.where((item) => item.isMovie ?? true).toList();
+      case LibraryMediaFilter.series:
+        return items.where((item) => !(item.isMovie ?? true)).toList();
+    }
+  }
+
+  List<MediaItem> get filteredFavorites =>
+      _applyMediaFilter(_mergedLikedItems());
+
+  List<MediaItem> get filteredLibraryItems {
+    final source =
+        _libraryMode == LibraryMode.watchlist ? _savedItems : _mergedLikedItems();
+    return _applyMediaFilter(source);
+  }
+
+  void _syncLibraryFromStore() {
+    _savedItems = _libraryStore.loadSaved();
+    _savedIds
+      ..clear()
+      ..addAll(_savedItems.map((e) => e.videoId));
+    _likedItems = _libraryStore.loadLiked();
+    _likedIds
+      ..clear()
+      ..addAll(_likedItems.map((e) => e.videoId));
+    _recentSearches = _libraryStore.loadRecentSearches();
   }
 
   CollectionItem? get activeCollection => _activeCollection;
@@ -233,6 +336,7 @@ class AppStateController extends ChangeNotifier {
   void dispose() {
     _api.close();
     _externalPlayer.close();
+    _updateChecker.close();
     super.dispose();
   }
 
@@ -262,11 +366,28 @@ class AppStateController extends ChangeNotifier {
     return collectSubtitles(d, currentSelectedLink);
   }
 
+  bool isSaved(String videoId) => _savedIds.contains(videoId);
+
   bool isFavorite(String videoId) {
+    if (_locallyUnlikedIds.contains(videoId)) {
+      return false;
+    }
+    if (_likedIds.contains(videoId) || _remoteFavoriteIds.contains(videoId)) {
+      return true;
+    }
     if (_activeDetails?.videoId == videoId) {
       return _activeDetails!.isFavorite;
     }
-    return _favoriteIds.contains(videoId);
+    return false;
+  }
+
+  void toggleSavedFor(MediaItem item) {
+    final cleanId = item.videoId.trim();
+    if (cleanId.isEmpty) return;
+    final nextSaved = !isSaved(cleanId);
+    _libraryStore.setSaved(item, saved: nextSaved);
+    _syncLibraryFromStore();
+    notifyListeners();
   }
 
   bool isLinkWatched(String mediaId, String linkId) {
@@ -275,6 +396,56 @@ class AppStateController extends ChangeNotifier {
 
   bool isMediaWatched(String mediaId) {
     return _historyStore.watchedLinksFor(mediaId).isNotEmpty;
+  }
+
+  bool isSeasonFullyWatched(String mediaId, List<MediaLink> links) {
+    if (links.isEmpty) return false;
+    return links.every((l) => _historyStore.isLinkWatched(mediaId, l.id));
+  }
+
+  void toggleLinkWatched(String mediaId, String linkId) {
+    if (mediaId.isEmpty || linkId.isEmpty) return;
+    if (_historyStore.isLinkWatched(mediaId, linkId)) {
+      _historyStore.unmarkLinkWatched(mediaId, linkId);
+    } else {
+      _historyStore.markLinkWatched(mediaId, linkId);
+    }
+    notifyListeners();
+  }
+
+  void setSeasonWatched(
+    String mediaId,
+    List<MediaLink> links, {
+    required bool watched,
+  }) {
+    if (mediaId.isEmpty || links.isEmpty) return;
+    final ids = links.map((l) => l.id).where((id) => id.isNotEmpty);
+    if (watched) {
+      _historyStore.markLinksWatched(mediaId, ids);
+    } else {
+      _historyStore.unmarkLinksWatched(mediaId, ids);
+    }
+    notifyListeners();
+  }
+
+  void toggleMediaLinksWatched(String mediaId, List<MediaLink> links) {
+    if (mediaId.isEmpty) return;
+    if (isMediaWatched(mediaId)) {
+      final existing = _historyStore.watchedLinksFor(mediaId);
+      _historyStore.unmarkLinksWatched(mediaId, existing);
+      _historyStore.removeEntry(mediaId);
+      _continueWatching = _historyStore.loadContinueWatching();
+    } else if (links.isNotEmpty) {
+      final preferred = pickPreferredLink(
+        links,
+        preferredQuality: _config.preferredQuality,
+        preferredTrack: _config.preferredTrack,
+      );
+      if (preferred != null) {
+        _historyStore.markLinkWatched(mediaId, preferred.id);
+      }
+    }
+    notifyListeners();
   }
 
   bool isExecutableAvailable(String executableName) {
@@ -303,20 +474,21 @@ class AppStateController extends ChangeNotifier {
       return;
     }
     final reqId = ++_favoritesReqId;
+    final epoch = _sessionEpoch;
     try {
       final items = await _api.getFavorites(page: 1);
-      if (reqId != _favoritesReqId) {
+      if (reqId != _favoritesReqId || epoch != _sessionEpoch) {
         return;
       }
-      _favorites = items;
-      _favoriteIds
+      _remoteFavorites = items;
+      _remoteFavoriteIds
         ..clear()
         ..addAll(items.map((e) => e.videoId));
       _favoritesPage = items.isEmpty ? 1 : 2;
       _favoritesIsEnd = items.isEmpty;
       notifyListeners();
     } on Object {
-      // Quiet background hydration; user can still refresh explicitly.
+      // Quiet background hydration; local likes/library still work offline.
     }
   }
 
@@ -346,8 +518,56 @@ class AppStateController extends ChangeNotifier {
     } finally {
       _isBootstrapping = false;
       notifyListeners();
+      unawaited(checkForUpdates(userInitiated: false));
     }
   }
+
+  Future<void> checkForUpdates({bool userInitiated = false}) async {
+    if (_isCheckingUpdates) return;
+    _isCheckingUpdates = true;
+    if (userInitiated) {
+      _updateCheckError = null;
+      _statusMessage = null;
+    }
+    notifyListeners();
+
+    try {
+      final info = await _updateChecker.checkForUpdate();
+      _hasCheckedUpdates = true;
+      if (info == null) {
+        if (userInitiated) {
+          _updateCheckError = strings.updateCheckFailed;
+        }
+      } else {
+        _latestReleaseInfo = info;
+        _updateCheckError = null;
+        if (userInitiated) {
+          if (info.hasUpdate) {
+            _statusMessage = strings.updateAvailableBanner(info.latestVersion);
+          } else {
+            _statusMessage = strings.upToDateMessage;
+          }
+        }
+      }
+    } on Object {
+      if (userInitiated) {
+        _updateCheckError = strings.updateCheckFailed;
+      }
+    } finally {
+      _isCheckingUpdates = false;
+      notifyListeners();
+    }
+  }
+
+  void dismissUpdateBanner() {
+    final version = _latestReleaseInfo?.latestVersion ?? '';
+    if (version.isEmpty) return;
+    _config = _config.copyWith(dismissedUpdateVersion: version);
+    _configStore.save(_config);
+    notifyListeners();
+  }
+
+  Future<bool> openUpdateUrl(String url) => _externalUrlLauncher.openUrl(url);
 
   void selectSection(AppSection section) {
     _currentSection = section;
@@ -387,6 +607,82 @@ class AppStateController extends ChangeNotifier {
     );
     _configStore.save(_config);
     notifyListeners();
+  }
+
+  void setPreferredMediaOptions({String? quality, String? track}) {
+    _config = _config.copyWith(
+      preferredQuality: quality,
+      preferredTrack: track,
+    );
+    _configStore.save(_config);
+    notifyListeners();
+  }
+
+  void setSubtitleSize(String size) {
+    _config = _config.copyWith(subtitleSize: size);
+    _configStore.save(_config);
+    notifyListeners();
+  }
+
+  void removeRecentSearch(String query) {
+    _libraryStore.removeRecentSearch(query);
+    _syncLibraryFromStore();
+    notifyListeners();
+  }
+
+  void clearRecentSearches() {
+    _libraryStore.clearRecentSearches();
+    _syncLibraryFromStore();
+    notifyListeners();
+  }
+
+  String exportBackupJson() {
+    return _backupService.exportJson(
+      config: _config,
+      libraryStore: _libraryStore,
+      historyStore: _historyStore,
+    );
+  }
+
+  ({String json, String? filePath}) exportBackup() {
+    final json = exportBackupJson();
+    String? writtenPath;
+    try {
+      writtenPath = _backupService.writeBackupFile(
+        json,
+        configFilePath: _configFilePath,
+      );
+    } on Object {
+      // Clipboard copy still works even if directory is read-only.
+    }
+    return (json: json, filePath: writtenPath);
+  }
+
+  String? readLocalBackupFile() {
+    return _backupService.readBackupFileIfExists(
+      configFilePath: _configFilePath,
+    );
+  }
+
+  BackupImportSummary importBackupJson(String rawJson, {bool merge = true}) {
+    final summary = _backupService.importJson(
+      rawJson,
+      configStore: _configStore,
+      libraryStore: _libraryStore,
+      historyStore: _historyStore,
+      merge: merge,
+    );
+    _config = _configStore.load();
+    _continueWatching = _historyStore.loadContinueWatching();
+    _syncLibraryFromStore();
+    if (!merge) {
+      _locallyUnlikedIds.clear();
+    } else {
+      _locallyUnlikedIds.removeAll(_likedIds);
+    }
+    _statusMessage = strings.backupImportedNotice;
+    notifyListeners();
+    return summary;
   }
 
   Future<void> loadMovies({
@@ -507,6 +803,11 @@ class AppStateController extends ChangeNotifier {
       _activePlayback = null;
     }
     if (reset) {
+      final cleanTerm = _searchQuery.query.trim();
+      if (cleanTerm.isNotEmpty) {
+        _libraryStore.addRecentSearch(cleanTerm);
+        _recentSearches = _libraryStore.loadRecentSearches();
+      }
       _searchQuery = _searchQuery.copyWith(page: 1);
       _searchIsEnd = false;
       _searchResults = const [];
@@ -542,12 +843,32 @@ class AppStateController extends ChangeNotifier {
     }
   }
 
+  void setLibraryMode(LibraryMode mode) {
+    if (_libraryMode == mode) return;
+    _libraryMode = mode;
+    notifyListeners();
+  }
+
+  void setLibraryMediaFilter(LibraryMediaFilter filter) {
+    if (_libraryMediaFilter == filter) return;
+    _libraryMediaFilter = filter;
+    notifyListeners();
+  }
+
   void setFavoritesMoviesTab(bool isMovies) {
-    _favoritesMoviesTab = isMovies;
+    _libraryMediaFilter =
+        isMovies ? LibraryMediaFilter.movies : LibraryMediaFilter.series;
     notifyListeners();
   }
 
   Future<void> loadFavorites({bool reset = true}) async {
+    _syncLibraryFromStore();
+    if (session?.loggedIn != true) {
+      _favoritesIsEnd = true;
+      _isLoadingFavorites = false;
+      notifyListeners();
+      return;
+    }
     if (reset) {
       _favoritesPage = 1;
       _favoritesIsEnd = false;
@@ -566,20 +887,20 @@ class AppStateController extends ChangeNotifier {
       if (reqId != _favoritesReqId) return;
 
       if (reset) {
-        _favorites = items;
-        _favoriteIds
+        _remoteFavorites = items;
+        _remoteFavoriteIds
           ..clear()
           ..addAll(items.map((e) => e.videoId));
       } else {
-        final seen = _favorites.map((e) => e.videoId).toSet();
-        final merged = <MediaItem>[..._favorites];
+        final seen = _remoteFavorites.map((e) => e.videoId).toSet();
+        final merged = <MediaItem>[..._remoteFavorites];
         for (final item in items) {
           if (seen.add(item.videoId)) {
             merged.add(item);
           }
         }
-        _favorites = merged;
-        _favoriteIds.addAll(items.map((e) => e.videoId));
+        _remoteFavorites = merged;
+        _remoteFavoriteIds.addAll(items.map((e) => e.videoId));
       }
 
       if (items.isEmpty) {
@@ -600,55 +921,44 @@ class AppStateController extends ChangeNotifier {
   }
 
   Future<void> toggleFavoriteFor(MediaItem item) async {
-    final currentlyFav = isFavorite(item.videoId);
-    final nextFav = !currentlyFav;
-    final prevFavorites = List<MediaItem>.from(_favorites);
-    final prevFavoriteIds = Set<String>.from(_favoriteIds);
+    final cleanId = item.videoId.trim();
+    if (cleanId.isEmpty) return;
+    final nextFav = !isFavorite(cleanId);
 
-    // Optimistic update
+    // Local-first: works instantly for guests and offline users.
+    _libraryStore.setLiked(item, liked: nextFav);
     if (nextFav) {
-      _favoriteIds.add(item.videoId);
-      if (!_favorites.any((e) => e.videoId == item.videoId)) {
-        _favorites = <MediaItem>[item, ..._favorites];
-      }
+      _locallyUnlikedIds.remove(cleanId);
     } else {
-      _favoriteIds.remove(item.videoId);
-      _favorites = _favorites.where((e) => e.videoId != item.videoId).toList();
+      _locallyUnlikedIds.add(cleanId);
+      _remoteFavoriteIds.remove(cleanId);
+      _remoteFavorites =
+          _remoteFavorites.where((e) => e.videoId != cleanId).toList();
     }
-    if (_activeDetails?.videoId == item.videoId) {
+    _syncLibraryFromStore();
+    if (_activeDetails?.videoId == cleanId) {
       _activeDetails = _activeDetails!.copyWith(isFavorite: nextFav);
     }
     notifyListeners();
 
-    try {
-      final confirmed = await _api.toggleFavorite(item.videoId, add: nextFav);
-      if (confirmed != nextFav) {
-        if (confirmed) {
-          _favoriteIds.add(item.videoId);
-          if (!_favorites.any((e) => e.videoId == item.videoId)) {
-            _favorites = <MediaItem>[item, ..._favorites];
-          }
+    // Optional best-effort server sync when logged in; never rolls back local like.
+    if (session?.loggedIn == true) {
+      final epoch = _sessionEpoch;
+      final seq = (_favToggleSeq[cleanId] ?? 0) + 1;
+      _favToggleSeq[cleanId] = seq;
+      try {
+        await _api.toggleFavorite(cleanId, add: nextFav);
+        if (epoch != _sessionEpoch || _favToggleSeq[cleanId] != seq) {
+          return;
+        }
+        if (nextFav) {
+          _remoteFavoriteIds.add(cleanId);
         } else {
-          _favoriteIds.remove(item.videoId);
-          _favorites =
-              _favorites.where((e) => e.videoId != item.videoId).toList();
+          _remoteFavoriteIds.remove(cleanId);
         }
-        if (_activeDetails?.videoId == item.videoId) {
-          _activeDetails = _activeDetails!.copyWith(isFavorite: confirmed);
-        }
-        notifyListeners();
+      } on Object {
+        // Keep local like intact even if remote favorite sync fails.
       }
-    } on Object catch (err) {
-      // Full rollback on failure
-      _favorites = prevFavorites;
-      _favoriteIds
-        ..clear()
-        ..addAll(prevFavoriteIds);
-      if (_activeDetails?.videoId == item.videoId) {
-        _activeDetails = _activeDetails!.copyWith(isFavorite: currentlyFav);
-      }
-      _handleError(err);
-      notifyListeners();
     }
   }
 
@@ -769,11 +1079,16 @@ class AppStateController extends ChangeNotifier {
     VideoDetails details, {
     String? preferredLinkId,
   }) {
-    _activeDetails = details;
-    if (details.isFavorite) {
-      _favoriteIds.add(details.videoId);
-    } else {
-      _favoriteIds.remove(details.videoId);
+    final cleanId = details.videoId.trim();
+    if (!details.isFavorite && !_likedIds.contains(cleanId)) {
+      _remoteFavoriteIds.remove(cleanId);
+    }
+    final effectiveFavorite = details.isFavorite
+        ? !_locallyUnlikedIds.contains(cleanId)
+        : _likedIds.contains(cleanId);
+    _activeDetails = details.copyWith(isFavorite: effectiveFavorite);
+    if (details.isFavorite && !_locallyUnlikedIds.contains(cleanId)) {
+      _remoteFavoriteIds.add(cleanId);
     }
 
     // Clamp season index
@@ -791,11 +1106,12 @@ class AppStateController extends ChangeNotifier {
     if (preferredLinkId != null && links.any((l) => l.id == preferredLinkId)) {
       _selectedLinkId = preferredLinkId;
     } else {
-      final firstPlayable = links.cast<MediaLink?>().firstWhere(
-        (l) => l != null && !l.isOnlineDisabled,
-        orElse: () => links.isNotEmpty ? links.first : null,
+      final preferred = pickPreferredLink(
+        links,
+        preferredQuality: _config.preferredQuality,
+        preferredTrack: _config.preferredTrack,
       );
-      _selectedLinkId = firstPlayable?.id ?? '';
+      _selectedLinkId = preferred?.id ?? '';
     }
 
     final subs = currentAvailableSubtitles;
@@ -815,11 +1131,12 @@ class AppStateController extends ChangeNotifier {
     if (d == null || d.isMovie || d.seasons.isEmpty) return;
     _selectedSeasonIndex = seasonIdx.clamp(0, d.seasons.length - 1);
     final links = currentDetailsLinks;
-    final firstPlayable = links.cast<MediaLink?>().firstWhere(
-      (l) => l != null && !l.isOnlineDisabled,
-      orElse: () => links.isNotEmpty ? links.first : null,
+    final preferred = pickPreferredLink(
+      links,
+      preferredQuality: _config.preferredQuality,
+      preferredTrack: _config.preferredTrack,
     );
-    _selectedLinkId = firstPlayable?.id ?? '';
+    _selectedLinkId = preferred?.id ?? '';
     final subs = currentAvailableSubtitles;
     if (!subs.any((s) => s.link == _selectedSubtitleUrl)) {
       _selectedSubtitleUrl = subs.isNotEmpty ? subs.first.link : '';
@@ -1011,11 +1328,42 @@ class AppStateController extends ChangeNotifier {
     return null;
   }
 
-  void playNextEpisode() {
+  String? playNextEpisode() {
     final next = findNextEpisodeLink();
-    if (next != null) {
-      startBuiltinPlayback(linkOverride: next);
+    if (next == null) {
+      return null;
     }
+    final previousPlayback = _activePlayback;
+    startBuiltinPlayback(linkOverride: next);
+    if (_activePlayback == previousPlayback && _errorMessage != null) {
+      return _errorMessage;
+    }
+    return null;
+  }
+
+  ({MediaLink link, String seasonTitle})? _findNextEpisodeFor(
+    String mediaId,
+    String linkId,
+  ) {
+    final d = _activeDetails;
+    if (d == null || d.videoId != mediaId || d.isMovie) {
+      return null;
+    }
+    for (final season in d.seasons) {
+      final links = season.links;
+      for (var i = 0; i < links.length - 1; i++) {
+        if (links[i].id == linkId) {
+          for (var j = i + 1; j < links.length; j++) {
+            final candidate = links[j];
+            if (!candidate.isOnlineDisabled) {
+              return (link: candidate, seasonTitle: season.sessionTitle);
+            }
+          }
+          return null;
+        }
+      }
+    }
+    return null;
   }
 
   void recordPlaybackProgress({
@@ -1029,6 +1377,7 @@ class AppStateController extends ChangeNotifier {
     if (pb == null || !pb.recordHistory) {
       return;
     }
+    final now = DateTime.now().toUtc();
     final entry = WatchProgressEntry(
       mediaId: pb.mediaId,
       title: pb.title,
@@ -1039,9 +1388,30 @@ class AppStateController extends ChangeNotifier {
       seasonTitle: pb.seasonTitle,
       positionSeconds: positionSeconds,
       durationSeconds: durationSeconds,
-      updatedAt: DateTime.now().toUtc(),
+      updatedAt: now,
     );
     _historyStore.saveProgress(entry, markWatched: markWatched);
+
+    if ((markWatched || entry.isCompleted) && !pb.isMovie) {
+      final next = _findNextEpisodeFor(pb.mediaId, pb.linkId);
+      if (next != null) {
+        _historyStore.saveProgress(
+          WatchProgressEntry(
+            mediaId: pb.mediaId,
+            title: pb.title,
+            posterUrl: pb.posterUrl,
+            isMovie: false,
+            linkId: next.link.id,
+            qualityLabel: next.link.name,
+            seasonTitle: next.seasonTitle,
+            positionSeconds: 0,
+            durationSeconds: 0,
+            updatedAt: now,
+          ),
+        );
+      }
+    }
+
     _continueWatching = _historyStore.loadContinueWatching();
     if (notify) {
       notifyListeners();
@@ -1119,6 +1489,8 @@ class AppStateController extends ChangeNotifier {
     notifyListeners();
     try {
       await _api.login(phone, password);
+      _sessionEpoch++;
+      _favToggleSeq.clear();
       _config = _configStore.load();
 
       // Clear guest-cached lists so next visits fetch authenticated/VIP state.
@@ -1166,6 +1538,8 @@ class AppStateController extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    _sessionEpoch++;
+    _favToggleSeq.clear();
     await _api.logout();
     _config = _configStore.load();
 
@@ -1191,10 +1565,12 @@ class AppStateController extends ChangeNotifier {
     _searchResults = const [];
     _searchQuery = _searchQuery.copyWith(page: 1);
     _searchIsEnd = false;
-    _favorites = const [];
-    _favoriteIds.clear();
+    _remoteFavorites = const [];
+    _remoteFavoriteIds.clear();
+    _locallyUnlikedIds.clear();
     _favoritesPage = 1;
-    _favoritesIsEnd = false;
+    _favoritesIsEnd = true;
+    _syncLibraryFromStore();
     _activeCollection = null;
     _collectionItems = const [];
     _collectionPage = 1;

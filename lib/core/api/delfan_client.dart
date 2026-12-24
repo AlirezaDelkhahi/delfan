@@ -1030,7 +1030,10 @@ class DelfanClient implements DelfanApiInterface {
       final comments = <CommentItem>[];
       for (final cm in parseJsonList(data['comments'] ?? detail['comments'])) {
         if (cm is Map) {
-          comments.add(CommentItem.fromMap(Map<String, dynamic>.from(cm)));
+          final parsed = CommentItem.fromMap(Map<String, dynamic>.from(cm));
+          if (parsed.comment.isNotEmpty || parsed.adminReply.isNotEmpty) {
+            comments.add(parsed);
+          }
         }
       }
 

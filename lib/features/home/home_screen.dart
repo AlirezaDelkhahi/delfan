@@ -359,6 +359,13 @@ class _ContinueWatchingShelf extends StatelessWidget {
                               ),
                             ),
                             IconButton(
+                              key: ValueKey(
+                                'continue_watching_remove_${entry.mediaId}',
+                              ),
+                              tooltip: context
+                                  .read<AppStateController>()
+                                  .strings
+                                  .removeContinueWatching,
                               visualDensity: VisualDensity.compact,
                               padding: EdgeInsets.zero,
                               constraints: const BoxConstraints(
@@ -450,10 +457,12 @@ class _MediaCarouselSection extends StatelessWidget {
                 item: item,
                 width: isCompact ? 136 : 168,
                 isFavorite: controller.isFavorite(item.videoId),
+                isSaved: controller.isSaved(item.videoId),
                 isWatched: controller.isMediaWatched(item.videoId),
                 watchedLabel: controller.strings.watchedTag,
                 onTap: () => controller.openDetails(item.videoId),
                 onToggleFavorite: () => controller.toggleFavoriteFor(item),
+                onToggleSaved: () => controller.toggleSavedFor(item),
               );
             },
           ),

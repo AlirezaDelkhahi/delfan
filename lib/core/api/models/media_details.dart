@@ -88,18 +88,39 @@ class CommentItem {
   const CommentItem({
     required this.name,
     required this.comment,
+    this.id = '',
     this.date = '',
+    this.adminReply = '',
+    this.isSpoiler = false,
   });
 
+  final String id;
   final String name;
   final String comment;
   final String date;
+  final String adminReply;
+  final bool isSpoiler;
 
   factory CommentItem.fromMap(Map<String, dynamic> map) {
+    String pick(List<String> keys) {
+      for (final k in keys) {
+        final v = (map[k] ?? '').toString().trim();
+        if (v.isNotEmpty) {
+          return v;
+        }
+      }
+      return '';
+    }
+
+    final rawSpoiler = (map['spoyl'] ?? '').toString().trim().toLowerCase();
+    const falsySpoiler = <String>{'', '0', 'f', 'false', 'no', 'null'};
     return CommentItem(
-      name: (map['name_user'] ?? map['name'] ?? '').toString(),
-      comment: (map['comment_des'] ?? map['comment'] ?? '').toString(),
-      date: (map['date'] ?? '').toString(),
+      id: pick(const ['id']),
+      name: pick(const ['name_user', 'name']),
+      comment: pick(const ['des', 'comment_des', 'comment']),
+      date: pick(const ['sal', 'date']),
+      adminReply: pick(const ['des_admin', 'admin_reply']),
+      isSpoiler: !falsySpoiler.contains(rawSpoiler),
     );
   }
 }

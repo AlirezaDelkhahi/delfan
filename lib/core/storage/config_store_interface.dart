@@ -9,6 +9,10 @@ class DelfanConfig {
     this.uiLocale = 'fa',
     this.defaultPlayer = 'builtin',
     this.customPlayerPath = '',
+    this.preferredQuality = 'auto',
+    this.preferredTrack = 'auto',
+    this.subtitleSize = 'medium',
+    this.dismissedUpdateVersion = '',
   });
 
   final String androidId;
@@ -18,6 +22,10 @@ class DelfanConfig {
   final String uiLocale;
   final String defaultPlayer;
   final String customPlayerPath;
+  final String preferredQuality;
+  final String preferredTrack;
+  final String subtitleSize;
+  final String dismissedUpdateVersion;
 
   DelfanConfig copyWith({
     String? androidId,
@@ -27,6 +35,10 @@ class DelfanConfig {
     String? uiLocale,
     String? defaultPlayer,
     String? customPlayerPath,
+    String? preferredQuality,
+    String? preferredTrack,
+    String? subtitleSize,
+    String? dismissedUpdateVersion,
   }) {
     return DelfanConfig(
       androidId: androidId ?? this.androidId,
@@ -36,6 +48,11 @@ class DelfanConfig {
       uiLocale: uiLocale ?? this.uiLocale,
       defaultPlayer: defaultPlayer ?? this.defaultPlayer,
       customPlayerPath: customPlayerPath ?? this.customPlayerPath,
+      preferredQuality: preferredQuality ?? this.preferredQuality,
+      preferredTrack: preferredTrack ?? this.preferredTrack,
+      subtitleSize: subtitleSize ?? this.subtitleSize,
+      dismissedUpdateVersion:
+          dismissedUpdateVersion ?? this.dismissedUpdateVersion,
     );
   }
 
@@ -48,6 +65,10 @@ class DelfanConfig {
       'ui_locale': uiLocale,
       'default_player': defaultPlayer,
       'custom_player_path': customPlayerPath,
+      'preferred_quality': preferredQuality,
+      'preferred_track': preferredTrack,
+      'subtitle_size': subtitleSize,
+      'dismissed_update_version': dismissedUpdateVersion,
     };
   }
 
@@ -56,7 +77,10 @@ class DelfanConfig {
     final redacted = token.isNotEmpty ? '***' : '';
     return 'DelfanConfig(androidId: $androidId, userName: $userName, '
         'token: $redacted, baseUrl: $baseUrl, uiLocale: $uiLocale, '
-        'defaultPlayer: $defaultPlayer, customPlayerPath: $customPlayerPath)';
+        'defaultPlayer: $defaultPlayer, customPlayerPath: $customPlayerPath, '
+        'preferredQuality: $preferredQuality, preferredTrack: $preferredTrack, '
+        'subtitleSize: $subtitleSize, '
+        'dismissedUpdateVersion: $dismissedUpdateVersion)';
   }
 }
 

@@ -10,6 +10,8 @@ class MediaPosterCard extends StatelessWidget {
     required this.isFavorite,
     required this.onTap,
     required this.onToggleFavorite,
+    this.isSaved = false,
+    this.onToggleSaved,
     this.isWatched = false,
     this.watchedLabel = '',
     this.width = 168,
@@ -17,6 +19,8 @@ class MediaPosterCard extends StatelessWidget {
 
   final MediaItem item;
   final bool isFavorite;
+  final bool isSaved;
+  final VoidCallback? onToggleSaved;
   final bool isWatched;
   final String watchedLabel;
   final VoidCallback onTap;
@@ -91,31 +95,61 @@ class MediaPosterCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                  // Sibling non-nested favorite button
+                  // Sibling non-nested favorite & library buttons
                   PositionedDirectional(
                     top: 6,
                     end: 6,
-                    child: Material(
-                      color: Colors.black.withValues(alpha: 0.65),
-                      shape: const CircleBorder(),
-                      child: IconButton(
-                        key: ValueKey('card_fav_${item.videoId}'),
-                        constraints: const BoxConstraints(
-                          minWidth: 32,
-                          minHeight: 32,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Material(
+                          color: Colors.black.withValues(alpha: 0.65),
+                          shape: const CircleBorder(),
+                          child: IconButton(
+                            key: ValueKey('card_fav_${item.videoId}'),
+                            constraints: const BoxConstraints(
+                              minWidth: 32,
+                              minHeight: 32,
+                            ),
+                            padding: const EdgeInsets.all(5),
+                            iconSize: 17,
+                            onPressed: onToggleFavorite,
+                            icon: Icon(
+                              isFavorite
+                                  ? Icons.favorite_rounded
+                                  : Icons.favorite_border_rounded,
+                              color: isFavorite
+                                  ? DelfanColors.accentCrimson
+                                  : Colors.white70,
+                            ),
+                          ),
                         ),
-                        padding: const EdgeInsets.all(5),
-                        iconSize: 17,
-                        onPressed: onToggleFavorite,
-                        icon: Icon(
-                          isFavorite
-                              ? Icons.favorite_rounded
-                              : Icons.favorite_border_rounded,
-                          color: isFavorite
-                              ? DelfanColors.accentCrimson
-                              : Colors.white70,
-                        ),
-                      ),
+                        if (onToggleSaved != null) ...[
+                          const SizedBox(height: 4),
+                          Material(
+                            color: Colors.black.withValues(alpha: 0.65),
+                            shape: const CircleBorder(),
+                            child: IconButton(
+                              key: ValueKey('card_save_${item.videoId}'),
+                              constraints: const BoxConstraints(
+                                minWidth: 32,
+                                minHeight: 32,
+                              ),
+                              padding: const EdgeInsets.all(5),
+                              iconSize: 17,
+                              onPressed: onToggleSaved,
+                              icon: Icon(
+                                isSaved
+                                    ? Icons.bookmark_rounded
+                                    : Icons.bookmark_border_rounded,
+                                color: isSaved
+                                    ? DelfanColors.accentAmber
+                                    : Colors.white70,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                   if (isWatched)

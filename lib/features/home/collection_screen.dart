@@ -95,6 +95,7 @@ class CollectionScreen extends StatelessWidget {
                                   isFavorite: controller.isFavorite(
                                     item.videoId,
                                   ),
+                                  isSaved: controller.isSaved(item.videoId),
                                   isWatched: controller.isMediaWatched(
                                     item.videoId,
                                   ),
@@ -104,6 +105,8 @@ class CollectionScreen extends StatelessWidget {
                                   ),
                                   onToggleFavorite: () =>
                                       controller.toggleFavoriteFor(item),
+                                  onToggleSaved: () =>
+                                      controller.toggleSavedFor(item),
                                 );
                               },
                               childCount: items.length,

@@ -69,9 +69,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool _showOsd = true;
   double _volume = 100.0;
   double _rate = 1.0;
+  double _subtitleDelaySeconds = 0.0;
+  bool _completedForSeq = false;
+  bool _upNextDismissedForSeq = false;
+  bool _upNextVisible = false;
   double? _dragSeconds;
   double? _lastDoubleTapX;
   String? _seekFeedbackLabel;
+  IconData? _seekFeedbackIcon;
+  Alignment _seekFeedbackAlignment = const Alignment(0.5, 0);
 
   bool get _isMobile =>
       widget.isMobileOverride ?? (Platform.isAndroid || Platform.isIOS);
@@ -275,6 +281,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           _lastNetworkLogDetail = null;
         }
         _lastPosition = pos;
+        _evaluateUpNext(pos, _durationNotifier.value);
       }),
     );
     _subs.add(
@@ -286,6 +293,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           _previousTargetUrlForSeq = null;
           unawaited(_applyPendingExternalSubtitle(_openSeq));
         }
+        _evaluateUpNext(_positionNotifier.value, dur);
       }),
     );
     _subs.add(
@@ -297,7 +305,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _subs.add(
       player.stream.completed.listen((completed) {
         if (_disposed || _isOpening || !completed) return;
+        _completedForSeq = true;
         _persistProgressFor(widget.session, markWatched: true);
+        _evaluateUpNext(
+          _positionNotifier.value,
+          _durationNotifier.value,
+          completed: true,
+        );
       }),
     );
     _subs.add(
@@ -568,6 +582,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _bufferingNotifier.value = true;
     _errorNotifier.value = null;
     _dragSeconds = null;
+    _subtitleDelaySeconds = 0.0;
+    _completedForSeq = false;
+    _upNextDismissedForSeq = false;
+    _upNextVisible = false;
 
     _audioTracks = const [];
     _selectedAudioTrack = null;
@@ -620,6 +638,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
       _openedTargetUrlForSeq = targetStreamUrl;
       _errorNotifier.value = null;
+      final platform = player.platform;
+      if (platform is NativePlayer) {
+        await _setNativePropertySafe(platform, 'sub-delay', '0.0');
+      }
       await player.open(
         Media(
           targetStreamUrl,
@@ -728,6 +750,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
             widget.session.initialSubtitle?.link.trim() ?? '';
         _subtitleLinesNotifier.value = const <String>[];
         _dragSeconds = null;
+        _subtitleDelaySeconds = 0.0;
+        _completedForSeq = false;
+        _upNextDismissedForSeq = false;
+        _upNextVisible = false;
         _positionNotifier.value = Duration(
           seconds: widget.session.initialPositionSeconds,
         );
@@ -819,6 +845,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     bool notify = true,
   }) {
     if (!session.recordHistory) {
+      return;
+    }
+    if (_completedForSeq && !markWatched) {
       return;
     }
     final posSec = _positionNotifier.value.inSeconds;
@@ -1116,6 +1145,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   Future<void> _handleSubtitleSelection(String value) async {
+    if (value == 'tune') {
+      await _openSubtitleTuneSheet();
+      return;
+    }
     if (value == 'off') {
       await _turnSubtitlesOff();
       return;
@@ -1213,6 +1246,202 @@ class _PlayerScreenState extends State<PlayerScreen> {
     await _player?.setVolume(nextMuted ? 0.0 : _volume);
   }
 
+  double _subtitleSizeScale(String size) {
+    switch (size) {
+      case 'small':
+        return 0.82;
+      case 'large':
+        return 1.28;
+      default:
+        return 1.0;
+    }
+  }
+
+  String _formatDelay(double seconds) {
+    if (seconds == 0.0) return '0.0s';
+    final prefix = seconds > 0 ? '+' : '';
+    return '$prefix${seconds.toStringAsFixed(1)}s';
+  }
+
+  Future<void> _setSubtitleDelay(double nextSeconds) async {
+    final clamped = ((nextSeconds * 2).round() / 2.0).clamp(-30.0, 30.0);
+    if (_disposed || !mounted) return;
+    setState(() => _subtitleDelaySeconds = clamped);
+    final platform = _player?.platform;
+    if (platform is NativePlayer) {
+      await _setNativePropertySafe(
+        platform,
+        'sub-delay',
+        clamped.toStringAsFixed(1),
+      );
+    }
+    _showSeekFeedback(
+      'Sub ${_formatDelay(clamped)}',
+      icon: Icons.subtitles_rounded,
+      alignment: const Alignment(0, 0.35),
+    );
+  }
+
+  void _handlePlayNextEpisode() {
+    final err = _appController.playNextEpisode();
+    if (err != null && err.isNotEmpty && mounted && !_disposed) {
+      setState(() => _upNextVisible = false);
+      _errorNotifier.value = err;
+    }
+  }
+
+  Future<void> _openSubtitleTuneSheet() async {
+    if (_disposed || !mounted) return;
+    _osdTimer?.cancel();
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: DelfanColors.surface,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (sheetCtx, setSheetState) {
+          final controller = sheetCtx.watch<AppStateController>();
+          final strings = controller.strings;
+          final currentSize = controller.config.subtitleSize;
+          return Directionality(
+            textDirection: TextDirection.ltr,
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      strings.subtitleSettingsTitle,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      '${strings.subtitleSyncLabel}: ${_formatDelay(_subtitleDelaySeconds)}',
+                      key: const ValueKey('player_sub_delay_label'),
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        color: DelfanColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton(
+                          key: const ValueKey('player_sub_delay_minus'),
+                          onPressed: () {
+                            final next = _subtitleDelaySeconds - 0.5;
+                            unawaited(_setSubtitleDelay(next));
+                            setSheetState(() {});
+                          },
+                          child: const Text('-0.5s'),
+                        ),
+                        FilledButton.tonal(
+                          key: const ValueKey('player_sub_delay_reset'),
+                          onPressed: () {
+                            unawaited(_setSubtitleDelay(0.0));
+                            setSheetState(() {});
+                          },
+                          child: Text('${strings.resetLabel} (0.0s)'),
+                        ),
+                        OutlinedButton(
+                          key: const ValueKey('player_sub_delay_plus'),
+                          onPressed: () {
+                            final next = _subtitleDelaySeconds + 0.5;
+                            unawaited(_setSubtitleDelay(next));
+                            setSheetState(() {});
+                          },
+                          child: const Text('+0.5s'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    Text(
+                      strings.subtitleSizeLabel,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        color: DelfanColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ChoiceChip(
+                          key: const ValueKey('player_sub_size_small'),
+                          label: Text(strings.subSizeSmall),
+                          selected: currentSize == 'small',
+                          onSelected: (_) {
+                            controller.setSubtitleSize('small');
+                            setSheetState(() {});
+                          },
+                        ),
+                        ChoiceChip(
+                          key: const ValueKey('player_sub_size_medium'),
+                          label: Text(strings.subSizeMedium),
+                          selected: currentSize == 'medium',
+                          onSelected: (_) {
+                            controller.setSubtitleSize('medium');
+                            setSheetState(() {});
+                          },
+                        ),
+                        ChoiceChip(
+                          key: const ValueKey('player_sub_size_large'),
+                          label: Text(strings.subSizeLarge),
+                          selected: currentSize == 'large',
+                          onSelected: (_) {
+                            controller.setSubtitleSize('large');
+                            setSheetState(() {});
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    _resetOsdTimer();
+    _focusNode.requestFocus();
+  }
+
+  void _evaluateUpNext(
+    Duration pos,
+    Duration dur, {
+    bool completed = false,
+  }) {
+    if (_disposed || !mounted) return;
+    final hasNext = _appController.findNextEpisodeLink() != null;
+    if (!hasNext || _upNextDismissedForSeq) {
+      if (_upNextVisible) {
+        setState(() => _upNextVisible = false);
+      }
+      return;
+    }
+    if (completed) {
+      if (!_upNextVisible) {
+        setState(() => _upNextVisible = true);
+      }
+      return;
+    }
+    if (dur.inSeconds >= 60) {
+      final remaining = dur.inSeconds - pos.inSeconds;
+      if (remaining <= 25 && remaining >= 0 && !_upNextVisible) {
+        setState(() => _upNextVisible = true);
+      } else if (remaining > 30 && _upNextVisible) {
+        setState(() => _upNextVisible = false);
+      }
+    }
+  }
+
   Future<void> _setRate(double rate) async {
     _resetOsdTimer();
     _focusNode.requestFocus();
@@ -1255,13 +1484,30 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
-  void _showSeekFeedback(String label) {
+  void _showSeekFeedback(
+    String label, {
+    IconData? icon,
+    Alignment? alignment,
+  }) {
     _seekFeedbackTimer?.cancel();
     if (_disposed || !mounted) return;
-    setState(() => _seekFeedbackLabel = label);
+    setState(() {
+      _seekFeedbackLabel = label;
+      _seekFeedbackIcon = icon ??
+          (label.startsWith('-')
+              ? Icons.replay_10_rounded
+              : Icons.forward_10_rounded);
+      _seekFeedbackAlignment = alignment ??
+          (label.startsWith('-')
+              ? const Alignment(-0.5, 0)
+              : const Alignment(0.5, 0));
+    });
     _seekFeedbackTimer = Timer(const Duration(milliseconds: 700), () {
       if (!_disposed && mounted) {
-        setState(() => _seekFeedbackLabel = null);
+        setState(() {
+          _seekFeedbackLabel = null;
+          _seekFeedbackIcon = null;
+        });
       }
     });
   }
@@ -1343,9 +1589,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
             final isCompactViewport =
                 viewportSize.width < 680 || viewportSize.height < 500;
             final isNarrowPortrait = viewportSize.width < 480;
-            final fontSize = isCompactViewport
+            final baseFontSize = isCompactViewport
                 ? (viewportSize.height * 0.038).clamp(14.0, 24.0)
                 : (viewportSize.height * 0.036).clamp(18.0, 34.0);
+            final fontSize =
+                baseFontSize *
+                _subtitleSizeScale(_appController.config.subtitleSize);
             final hPad = isCompactViewport ? 16.0 : 32.0;
             final bPad = _showOsd
                 ? (isNarrowPortrait
@@ -1434,76 +1683,109 @@ class _PlayerScreenState extends State<PlayerScreen> {
       itemBuilder: (context) => <PopupMenuEntry<String>>[
         PopupMenuItem<String>(
           value: 'off',
-          child: Row(
-            children: [
-              SizedBox(
-                width: 22,
-                child: _subtitlesOff
-                    ? const Icon(
-                        Icons.check_rounded,
-                        size: 18,
-                        color: DelfanColors.accentAmber,
-                      )
-                    : null,
-              ),
-              Expanded(
-                child: Text(
-                  strings.subtitleOff,
-                  overflow: TextOverflow.ellipsis,
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 22,
+                  child: _subtitlesOff
+                      ? const Icon(
+                          Icons.check_rounded,
+                          size: 18,
+                          color: DelfanColors.accentAmber,
+                        )
+                      : null,
                 ),
-              ),
-            ],
+                Expanded(
+                  child: Text(
+                    strings.subtitleOff,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         for (final track in embedded)
           PopupMenuItem<String>(
             value: 'mpv:${track.id}',
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 22,
-                  child: (!_subtitlesOff && _activeMpvSubtitleId == track.id)
-                      ? const Icon(
-                          Icons.check_rounded,
-                          size: 18,
-                          color: DelfanColors.accentAmber,
-                        )
-                      : null,
-                ),
-                Expanded(
-                  child: Text(
-                    _formatSubtitleTrackLabel(track, strings),
-                    overflow: TextOverflow.ellipsis,
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 22,
+                    child: (!_subtitlesOff && _activeMpvSubtitleId == track.id)
+                        ? const Icon(
+                            Icons.check_rounded,
+                            size: 18,
+                            color: DelfanColors.accentAmber,
+                          )
+                        : null,
                   ),
-                ),
-              ],
+                  Expanded(
+                    child: Text(
+                      _formatSubtitleTrackLabel(track, strings),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         for (final sub in externals)
           PopupMenuItem<String>(
             value: 'ext:${sub.link.trim()}',
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 22,
+                    child: (!_subtitlesOff &&
+                            _activeExternalSubtitleUrl == sub.link.trim())
+                        ? const Icon(
+                            Icons.check_rounded,
+                            size: 18,
+                            color: DelfanColors.accentAmber,
+                          )
+                        : null,
+                  ),
+                  Expanded(
+                    child: Text(
+                      '${sub.title} (${strings.externalSubtitleTag})',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        const PopupMenuDivider(),
+        PopupMenuItem<String>(
+          key: const ValueKey('player_subtitle_tune_item'),
+          value: 'tune',
+          child: Directionality(
+            textDirection: TextDirection.ltr,
             child: Row(
               children: [
-                SizedBox(
+                const SizedBox(
                   width: 22,
-                  child: (!_subtitlesOff &&
-                          _activeExternalSubtitleUrl == sub.link.trim())
-                      ? const Icon(
-                          Icons.check_rounded,
-                          size: 18,
-                          color: DelfanColors.accentAmber,
-                        )
-                      : null,
+                  child: Icon(Icons.tune_rounded, size: 17),
                 ),
                 Expanded(
                   child: Text(
-                    '${sub.title} (${strings.externalSubtitleTag})',
+                    _subtitleDelaySeconds == 0.0
+                        ? strings.subtitleSettingsTitle
+                        : '${strings.subtitleSettingsTitle} (${_formatDelay(_subtitleDelaySeconds)})',
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
             ),
           ),
+        ),
       ],
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
@@ -1677,6 +1959,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
         const SingleActivator(LogicalKeyboardKey.keyM): _toggleMute,
         const SingleActivator(LogicalKeyboardKey.keyF): _toggleFullscreen,
         const SingleActivator(LogicalKeyboardKey.keyC): _cycleSubtitleTrack,
+        const SingleActivator(LogicalKeyboardKey.keyG): () =>
+            unawaited(_setSubtitleDelay(_subtitleDelaySeconds - 0.5)),
+        const SingleActivator(LogicalKeyboardKey.keyH): () =>
+            unawaited(_setSubtitleDelay(_subtitleDelaySeconds + 0.5)),
         const SingleActivator(LogicalKeyboardKey.escape): _handleExit,
       },
       child: Focus(
@@ -1764,12 +2050,97 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   ),
                 ),
                 _buildSubtitleOverlay(effectiveSize),
+                if (_upNextVisible &&
+                    nextEpisode != null &&
+                    !_upNextDismissedForSeq)
+                  Positioned(
+                    right: isCompact ? 14 : 24,
+                    bottom: _showOsd ? (isCompact ? 116 : 124) : 28,
+                    child: Material(
+                      color: Colors.transparent,
+                      child: Container(
+                        key: const ValueKey('player_up_next_card'),
+                        constraints: BoxConstraints(
+                          maxWidth: isCompact ? 260 : 320,
+                        ),
+                        padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+                        decoration: BoxDecoration(
+                          color: DelfanColors.surface.withValues(alpha: 0.94),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: DelfanColors.accentAmber.withValues(
+                              alpha: 0.65,
+                            ),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    strings.upNextLabel,
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: DelfanColors.accentAmber,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    nextEpisode.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textDirection:
+                                        intl.Bidi.detectRtlDirectionality(
+                                          nextEpisode.name,
+                                        )
+                                            ? TextDirection.rtl
+                                            : TextDirection.ltr,
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton(
+                              key: const ValueKey('player_up_next_play_btn'),
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, 34),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              onPressed: _handlePlayNextEpisode,
+                              child: Text(strings.playNowLabel),
+                            ),
+                            IconButton(
+                              key: const ValueKey('player_up_next_dismiss_btn'),
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () {
+                                setState(() {
+                                  _upNextDismissedForSeq = true;
+                                  _upNextVisible = false;
+                                });
+                              },
+                              icon: const Icon(Icons.close_rounded, size: 18),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 if (_seekFeedbackLabel != null)
                   IgnorePointer(
                     child: Align(
-                      alignment: _seekFeedbackLabel!.startsWith('-')
-                          ? const Alignment(-0.5, 0)
-                          : const Alignment(0.5, 0),
+                      alignment: _seekFeedbackAlignment,
                       child: Container(
                         key: const ValueKey('player_seek_feedback'),
                         padding: const EdgeInsets.symmetric(
@@ -1789,9 +2160,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
-                              _seekFeedbackLabel!.startsWith('-')
-                                  ? Icons.replay_10_rounded
-                                  : Icons.forward_10_rounded,
+                              _seekFeedbackIcon ?? Icons.forward_10_rounded,
                               color: DelfanColors.accentAmber,
                               size: 22,
                             ),
@@ -1848,6 +2217,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
                               const SizedBox(height: 12),
                               Text(
                                 strings.playbackErrorTitle,
+                                textDirection:
+                                    intl.Bidi.detectRtlDirectionality(
+                                      strings.playbackErrorTitle,
+                                    )
+                                        ? TextDirection.rtl
+                                        : TextDirection.ltr,
                                 style: const TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.w700,
@@ -1933,6 +2308,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                         widget.session.title,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
+                                        textDirection:
+                                            intl.Bidi.detectRtlDirectionality(
+                                              widget.session.title,
+                                            )
+                                                ? TextDirection.rtl
+                                                : TextDirection.ltr,
                                         style: TextStyle(
                                           fontSize: isCompact ? 14 : 16,
                                           fontWeight: FontWeight.w700,
@@ -1991,7 +2372,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                                       .shrinkWrap,
                                             )
                                           : null,
-                                      onPressed: controller.playNextEpisode,
+                                      onPressed: _handlePlayNextEpisode,
                                       child: Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
@@ -2005,6 +2386,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                               nextEpisode.name,
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
+                                              textDirection: intl.Bidi
+                                                      .detectRtlDirectionality(
+                                                        nextEpisode.name,
+                                                      )
+                                                  ? TextDirection.rtl
+                                                  : TextDirection.ltr,
                                             ),
                                           ),
                                         ],
@@ -2118,6 +2505,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                         child: Row(
                                           children: [
                                             Flexible(child: subtitleBtn),
+                                            if (_subtitleDelaySeconds != 0.0) ...[
+                                              const SizedBox(width: 4),
+                                              ActionChip(
+                                                key: const ValueKey(
+                                                  'player_sub_delay_pill',
+                                                ),
+                                                visualDensity:
+                                                    VisualDensity.compact,
+                                                label: Text(
+                                                  _formatDelay(
+                                                    _subtitleDelaySeconds,
+                                                  ),
+                                                  style: const TextStyle(
+                                                    fontSize: 11,
+                                                  ),
+                                                ),
+                                                onPressed:
+                                                    _openSubtitleTuneSheet,
+                                              ),
+                                            ],
                                             if (_audioTracks.length > 1) ...[
                                               const SizedBox(width: 6),
                                               Flexible(
@@ -2157,6 +2564,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                               MainAxisAlignment.end,
                                           children: [
                                             Flexible(child: subtitleBtn),
+                                            if (_subtitleDelaySeconds != 0.0) ...[
+                                              const SizedBox(width: 6),
+                                              ActionChip(
+                                                key: const ValueKey(
+                                                  'player_sub_delay_pill',
+                                                ),
+                                                visualDensity:
+                                                    VisualDensity.compact,
+                                                label: Text(
+                                                  _formatDelay(
+                                                    _subtitleDelaySeconds,
+                                                  ),
+                                                  style: const TextStyle(
+                                                    fontSize: 11,
+                                                  ),
+                                                ),
+                                                onPressed:
+                                                    _openSubtitleTuneSheet,
+                                              ),
+                                            ],
                                             if (_audioTracks.length > 1) ...[
                                               SizedBox(
                                                 width: isCompact ? 6 : 12,
@@ -2190,14 +2617,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ),
     );
 
+    final ltrWidgetTree = Directionality(
+      key: const ValueKey('player_ltr_root'),
+      textDirection: TextDirection.ltr,
+      child: widgetTree,
+    );
+
         if ((effectiveSize.width - mediaQuery.size.width).abs() > 0.5 ||
             (effectiveSize.height - mediaQuery.size.height).abs() > 0.5) {
           return MediaQuery(
             data: mediaQuery.copyWith(size: effectiveSize),
-            child: widgetTree,
+            child: ltrWidgetTree,
           );
         }
-        return widgetTree;
+        return ltrWidgetTree;
       },
     );
   }

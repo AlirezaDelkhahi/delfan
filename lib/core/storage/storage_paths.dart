@@ -5,8 +5,10 @@ import 'package:path_provider/path_provider.dart';
 
 import 'config_store.dart';
 import 'history_store.dart';
+import 'library_store.dart';
 
-Future<({String configPath, String historyPath})> resolveStoragePaths({
+Future<({String configPath, String historyPath, String libraryPath})>
+    resolveStoragePaths({
   bool? isMobileOverride,
   bool? useAppSupportOverride,
   Future<Directory> Function()? supportDirProvider,
@@ -20,11 +22,13 @@ Future<({String configPath, String historyPath})> resolveStoragePaths({
     return (
       configPath: p.join(dir.path, 'config.json'),
       historyPath: p.join(dir.path, 'history.json'),
+      libraryPath: p.join(dir.path, 'library.json'),
     );
   }
   return (
     configPath: defaultConfigFilePath(),
     historyPath: defaultHistoryFilePath(),
+    libraryPath: defaultLibraryFilePath(),
   );
 }
 

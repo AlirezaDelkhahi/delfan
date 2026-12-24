@@ -174,6 +174,7 @@ class CatalogScreen extends StatelessWidget {
                                     isFavorite: controller.isFavorite(
                                       item.videoId,
                                     ),
+                                    isSaved: controller.isSaved(item.videoId),
                                     isWatched: controller.isMediaWatched(
                                       item.videoId,
                                     ),
@@ -183,6 +184,8 @@ class CatalogScreen extends StatelessWidget {
                                     ),
                                     onToggleFavorite: () =>
                                         controller.toggleFavoriteFor(item),
+                                    onToggleSaved: () =>
+                                        controller.toggleSavedFor(item),
                                   );
                                 },
                                 childCount: items.length,

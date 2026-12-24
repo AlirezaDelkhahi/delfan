@@ -37,6 +37,22 @@ class FileConfigStore implements ConfigStoreInterface {
     'mpv',
     'custom',
   };
+  static const Set<String> _validPreferredQualities = <String>{
+    'auto',
+    '1080',
+    '720',
+    '480',
+  };
+  static const Set<String> _validPreferredTracks = <String>{
+    'auto',
+    'sub',
+    'dub',
+  };
+  static const Set<String> _validSubtitleSizes = <String>{
+    'small',
+    'medium',
+    'large',
+  };
 
   @override
   DelfanConfig load() {
@@ -79,6 +95,24 @@ class FileConfigStore implements ConfigStoreInterface {
         defaultPlayer = 'builtin';
       }
 
+      var preferredQuality =
+          (raw['preferred_quality'] ?? 'auto').toString().trim().toLowerCase();
+      if (!_validPreferredQualities.contains(preferredQuality)) {
+        preferredQuality = 'auto';
+      }
+
+      var preferredTrack =
+          (raw['preferred_track'] ?? 'auto').toString().trim().toLowerCase();
+      if (!_validPreferredTracks.contains(preferredTrack)) {
+        preferredTrack = 'auto';
+      }
+
+      var subtitleSize =
+          (raw['subtitle_size'] ?? 'medium').toString().trim().toLowerCase();
+      if (!_validSubtitleSizes.contains(subtitleSize)) {
+        subtitleSize = 'medium';
+      }
+
       final config = DelfanConfig(
         androidId: androidId,
         userName: (raw['user_name'] ?? '').toString(),
@@ -87,6 +121,11 @@ class FileConfigStore implements ConfigStoreInterface {
         uiLocale: uiLocale,
         defaultPlayer: defaultPlayer,
         customPlayerPath: (raw['custom_player_path'] ?? '').toString(),
+        preferredQuality: preferredQuality,
+        preferredTrack: preferredTrack,
+        subtitleSize: subtitleSize,
+        dismissedUpdateVersion:
+            (raw['dismissed_update_version'] ?? '').toString().trim(),
       );
       if (needsSave) {
         save(config);

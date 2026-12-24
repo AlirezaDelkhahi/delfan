@@ -73,8 +73,16 @@ abstract interface class HistoryStoreInterface {
   WatchProgressEntry? getEntry(String mediaId);
   void saveProgress(WatchProgressEntry entry, {bool markWatched = false});
   void markLinkWatched(String mediaId, String linkId);
+  void unmarkLinkWatched(String mediaId, String linkId);
+  void markLinksWatched(String mediaId, Iterable<String> linkIds);
+  void unmarkLinksWatched(String mediaId, Iterable<String> linkIds);
   bool isLinkWatched(String mediaId, String linkId);
   Set<String> watchedLinksFor(String mediaId);
+  Map<String, Set<String>> loadAllWatchedLinks();
+  void replaceAll({
+    required List<WatchProgressEntry> continueWatching,
+    required Map<String, Set<String>> watchedLinks,
+  });
   void removeEntry(String mediaId);
   void clear();
 }

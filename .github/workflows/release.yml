@@ -83,7 +83,7 @@ jobs:
           flutter test --reporter expanded
 
       - name: Build Linux release bundle
-        run: flutter build linux --release
+        run: flutter build linux --release --dart-define=DELFAN_APP_VERSION="${VERSION}"
 
       - name: Package AppImage, .deb, and portable tarball
         run: |
@@ -245,12 +245,12 @@ jobs:
 
           mkdir -p android-release-assets
           flutter pub get
-          run_with_retry flutter build apk --release --split-per-abi --build-name="${VERSION}" --build-number="${BUILD_NUMBER}"
+          run_with_retry flutter build apk --release --split-per-abi --build-name="${VERSION}" --build-number="${BUILD_NUMBER}" --dart-define=DELFAN_APP_VERSION="${VERSION}"
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \
             "android-release-assets/delfan-${VERSION}-android-arm64-v8a.apk"
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk \
             "android-release-assets/delfan-${VERSION}-android-armeabi-v7a.apk"
-          run_with_retry flutter build apk --release --build-name="${VERSION}" --build-number="${BUILD_NUMBER}"
+          run_with_retry flutter build apk --release --build-name="${VERSION}" --build-number="${BUILD_NUMBER}" --dart-define=DELFAN_APP_VERSION="${VERSION}"
           cp build/app/outputs/flutter-apk/app-release.apk \
             "android-release-assets/delfan-${VERSION}-android-universal.apk"
 
@@ -312,7 +312,7 @@ jobs:
 
           $built = $false
           for ($attempt = 1; $attempt -le 2; $attempt++) {
-            flutter build windows --release --build-name="$env:VERSION" --build-number="$env:BUILD_NUMBER"
+            flutter build windows --release --build-name="$env:VERSION" --build-number="$env:BUILD_NUMBER" --dart-define=DELFAN_APP_VERSION="$env:VERSION"
             if ($LASTEXITCODE -eq 0) {
               $built = $true
               break
