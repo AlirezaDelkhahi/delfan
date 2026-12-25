@@ -53,6 +53,7 @@ class AppStrings {
   String get newSeriesSection => tr('New Series', 'جدیدترین سریال‌ها');
   String get nostalgySection => tr('Nostalgia & Classics', 'نوستالژی و خاطره');
   String get collectionsSection => tr('Collections', 'کالکشن‌ها');
+  String get seeAll => tr('See All', 'مشاهده همه');
 
   String get originFilterLabel => tr('Origin', 'کشور سازنده');
   String get audioFilterLabel => tr('Audio / Sub', 'صدا / زیرنویس');
@@ -164,6 +165,14 @@ class AppStrings {
   String get titleLangEn => 'English';
   String get catalogTitleLanguage =>
       tr('Catalog Title Language', 'زبان عناوین فیلم و سریال');
+  String get excludeAsianAndAnimeLabel => tr(
+    'Hide Korean, Japanese, Chinese, Indian & Anime',
+    'مخفی‌کردن کره، ژاپن، چین، هند و انیمه',
+  );
+  String get excludeAsianAndAnimeHint => tr(
+    'Hidden from Home, Movies, Series & Browse. Still available via Search.',
+    'از صفحه اصلی، فیلم‌ها، سریال‌ها و دسته‌بندی‌ها مخفی می‌شوند و فقط از طریق جستجو در دسترس هستند.',
+  );
   String get defaultPlayerLabel => tr('Default Player', 'پلیر پیش‌فرض');
   String get preferredQualityLabel =>
       tr('Preferred Quality', 'کیفیت پیش‌فرض');

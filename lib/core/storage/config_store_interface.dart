@@ -14,6 +14,7 @@ class DelfanConfig {
     this.preferredTrack = 'auto',
     this.subtitleSize = 'medium',
     this.dismissedUpdateVersion = '',
+    this.excludeAsianAndAnime = true,
   });
 
   final String androidId;
@@ -28,6 +29,7 @@ class DelfanConfig {
   final String preferredTrack;
   final String subtitleSize;
   final String dismissedUpdateVersion;
+  final bool excludeAsianAndAnime;
 
   /// Effective server-side `langueg` value (case-sensitive: `'EN'` vs `'Fa'`).
   String get effectiveApiTitleLanguage {
@@ -49,6 +51,7 @@ class DelfanConfig {
     String? preferredTrack,
     String? subtitleSize,
     String? dismissedUpdateVersion,
+    bool? excludeAsianAndAnime,
   }) {
     return DelfanConfig(
       androidId: androidId ?? this.androidId,
@@ -64,6 +67,7 @@ class DelfanConfig {
       subtitleSize: subtitleSize ?? this.subtitleSize,
       dismissedUpdateVersion:
           dismissedUpdateVersion ?? this.dismissedUpdateVersion,
+      excludeAsianAndAnime: excludeAsianAndAnime ?? this.excludeAsianAndAnime,
     );
   }
 
@@ -81,6 +85,7 @@ class DelfanConfig {
       'preferred_track': preferredTrack,
       'subtitle_size': subtitleSize,
       'dismissed_update_version': dismissedUpdateVersion,
+      'exclude_asian_and_anime': excludeAsianAndAnime,
     };
   }
 
@@ -93,7 +98,8 @@ class DelfanConfig {
         'defaultPlayer: $defaultPlayer, customPlayerPath: $customPlayerPath, '
         'preferredQuality: $preferredQuality, preferredTrack: $preferredTrack, '
         'subtitleSize: $subtitleSize, '
-        'dismissedUpdateVersion: $dismissedUpdateVersion)';
+        'dismissedUpdateVersion: $dismissedUpdateVersion, '
+        'excludeAsianAndAnime: $excludeAsianAndAnime)';
   }
 }
 

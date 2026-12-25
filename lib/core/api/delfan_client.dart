@@ -797,6 +797,9 @@ class DelfanClient implements DelfanApiInterface {
         adsPicUrl: adsPicUrl,
         adsLinkUrl: adsLinkUrl,
         adsText: adsText,
+        newMediaYearFrom:
+            (data['NewMovieAndSerieYearFrom'] ?? '').toString().trim(),
+        newMediaYearTo: (data['NewMovieAndSerieYear'] ?? '').toString().trim(),
       );
     });
   }
@@ -914,6 +917,43 @@ class DelfanClient implements DelfanApiInterface {
       final items = _parseMediaItems(data['all']);
       final isEnd = (data['is_end'] ?? '').toString() == 'T' || items.isEmpty;
       return MediaPage(items: items, isEnd: isEnd);
+    });
+  }
+
+  @override
+  Future<CollectionPage> getCollections({int page = 1}) {
+    if (page < 1) {
+      throw ArgumentError.value(page, 'page', 'page must be >= 1');
+    }
+    return _enqueueRotating(() async {
+      final data = await _postRotatingEndpoint(
+        'vp1',
+        'collection_list',
+        () => <String, String>{
+          'user_name': _config.userName,
+          'token': _config.token,
+          'body': _body,
+          'an': _an,
+          'langueg': _resolveRequestLangueg(),
+          'u_s': _uS,
+          's_n': _sN,
+          'apname': appName,
+        },
+        pageNo: page,
+        defaultErrorMessage: 'Collections list request failed',
+      );
+      _updateRotatingTokens(data);
+      final items = <CollectionItem>[];
+      for (final entry in parseJsonList(data['list'])) {
+        if (entry is Map) {
+          final col = CollectionItem.fromMap(Map<String, dynamic>.from(entry));
+          if (col.id.trim().isNotEmpty || col.title.trim().isNotEmpty) {
+            items.add(col);
+          }
+        }
+      }
+      final isEnd = items.isEmpty || (data['is_end'] ?? '').toString() == 'T';
+      return CollectionPage(items: items, isEnd: isEnd);
     });
   }
 

@@ -78,6 +78,7 @@ class DelfanBackupService {
         'preferred_quality': config.preferredQuality,
         'preferred_track': config.preferredTrack,
         'subtitle_size': config.subtitleSize,
+        'exclude_asian_and_anime': config.excludeAsianAndAnime,
       },
       'saved': libraryStore.loadSaved().map((e) => e.toJson()).toList(),
       'liked': libraryStore.loadLiked().map((e) => e.toJson()).toList(),
@@ -220,6 +221,7 @@ class DelfanBackupService {
           (prefs['preferred_track'] ?? '').toString().trim().toLowerCase();
       final subtitleSize =
           (prefs['subtitle_size'] ?? '').toString().trim().toLowerCase();
+      final rawExclude = prefs['exclude_asian_and_anime'];
 
       final updated = current.copyWith(
         uiLocale: _validLocales.contains(uiLocale) ? uiLocale : null,
@@ -235,6 +237,7 @@ class DelfanBackupService {
             _validTracks.contains(preferredTrack) ? preferredTrack : null,
         subtitleSize:
             _validSubSizes.contains(subtitleSize) ? subtitleSize : null,
+        excludeAsianAndAnime: rawExclude is bool ? rawExclude : null,
       );
       configStore.save(updated);
     }

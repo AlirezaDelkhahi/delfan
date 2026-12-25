@@ -557,7 +557,7 @@ class DetailsScreen extends StatelessWidget {
             ),
           ),
         ],
-        if (details.relatedMovies.isNotEmpty) ...[
+        if (controller.visibleRelatedMovies.isNotEmpty) ...[
           const SizedBox(height: 24),
           Text(
             strings.relatedTitles,
@@ -568,10 +568,10 @@ class DetailsScreen extends StatelessWidget {
             height: isCompact ? 224 : 250,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              itemCount: details.relatedMovies.length,
+              itemCount: controller.visibleRelatedMovies.length,
               separatorBuilder: (_, _) => const SizedBox(width: 12),
               itemBuilder: (context, index) {
-                final item = details.relatedMovies[index];
+                final item = controller.visibleRelatedMovies[index];
                 return MediaPosterCard(
                   item: item,
                   width: isCompact ? 136 : 168,

@@ -268,6 +268,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ],
                 ),
               ],
+              const SizedBox(height: 10),
+              SwitchListTile(
+                key: const ValueKey('settings_exclude_asian_anime_switch'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(strings.excludeAsianAndAnimeLabel),
+                subtitle: Text(
+                  strings.excludeAsianAndAnimeHint,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: DelfanColors.textSecondary,
+                  ),
+                ),
+                value: cfg.excludeAsianAndAnime,
+                onChanged: controller.setExcludeAsianAndAnime,
+              ),
               if (controller.supportsVlcPlayer ||
                   controller.supportsDesktopExternalPlayers) ...[
                 const SizedBox(height: 16),

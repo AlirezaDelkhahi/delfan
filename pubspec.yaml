@@ -1,7 +1,7 @@
 name: delfan_linux
 description: "Delfan Linux streaming desktop client powered by Flutter and media_kit (libmpv)."
 publish_to: 'none'
-version: 1.0.9+9
+version: 1.0.10+10
 
 environment:
   sdk: ^3.10.4

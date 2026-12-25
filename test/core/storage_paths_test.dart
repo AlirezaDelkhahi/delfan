@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:delfan_linux/core/storage/config_store.dart';
+import 'package:delfan_linux/core/storage/content_exclusion_store.dart';
 import 'package:delfan_linux/core/storage/history_store.dart';
 import 'package:delfan_linux/core/storage/history_store_interface.dart';
 import 'package:delfan_linux/core/storage/library_store.dart';
@@ -24,6 +25,7 @@ void main() {
       expect(paths.configPath, defaultConfigFilePath());
       expect(paths.historyPath, defaultHistoryFilePath());
       expect(paths.libraryPath, defaultLibraryFilePath());
+      expect(paths.excludedIdsPath, defaultExcludedIdsFilePath());
       expect(
         paths.configPath,
         endsWith(p.join('.config', 'delfan-linux', 'config.json')),
@@ -35,6 +37,10 @@ void main() {
       expect(
         paths.libraryPath,
         endsWith(p.join('.config', 'delfan-linux', 'library.json')),
+      );
+      expect(
+        paths.excludedIdsPath,
+        endsWith(p.join('.config', 'delfan-linux', 'excluded_ids.json')),
       );
     });
 
@@ -54,6 +60,7 @@ void main() {
       expect(paths.configPath, p.join(tmpDir.path, 'config.json'));
       expect(paths.historyPath, p.join(tmpDir.path, 'history.json'));
       expect(paths.libraryPath, p.join(tmpDir.path, 'library.json'));
+      expect(paths.excludedIdsPath, p.join(tmpDir.path, 'excluded_ids.json'));
 
       final configStore = FileConfigStore(filePath: paths.configPath);
       final loadedConfig = configStore.load();
@@ -104,6 +111,7 @@ void main() {
       expect(winPaths.configPath, p.join(tmpDir.path, 'config.json'));
       expect(winPaths.historyPath, p.join(tmpDir.path, 'history.json'));
       expect(winPaths.libraryPath, p.join(tmpDir.path, 'library.json'));
+      expect(winPaths.excludedIdsPath, p.join(tmpDir.path, 'excluded_ids.json'));
 
       var providerCalled = false;
       final linuxPaths = await resolveStoragePaths(
@@ -117,6 +125,7 @@ void main() {
       expect(linuxPaths.configPath, defaultConfigFilePath());
       expect(linuxPaths.historyPath, defaultHistoryFilePath());
       expect(linuxPaths.libraryPath, defaultLibraryFilePath());
+      expect(linuxPaths.excludedIdsPath, defaultExcludedIdsFilePath());
     });
   });
 }

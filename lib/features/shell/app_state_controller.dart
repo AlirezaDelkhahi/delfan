@@ -4,6 +4,8 @@ import 'dart:math' show Random;
 
 import 'package:flutter/foundation.dart';
 
+import '../../core/api/content_exclusion.dart';
+import '../../core/api/content_exclusion_service.dart';
 import '../../core/api/delfan_api_interface.dart';
 import '../../core/api/delfan_exceptions.dart';
 import '../../core/api/models/account_info.dart';
@@ -40,6 +42,15 @@ enum AppSection {
 enum LibraryMode { watchlist, liked }
 
 enum LibraryMediaFilter { all, movies, series }
+
+enum HomeCategoryKind {
+  featured,
+  updatedSeries,
+  newMovies,
+  newSeries,
+  nostalgia,
+  collections,
+}
 
 class ActivePlaybackSession {
   const ActivePlaybackSession({
@@ -80,6 +91,7 @@ class AppStateController extends ChangeNotifier {
     required HistoryStoreInterface historyStore,
     required ExternalPlayerInterface externalPlayer,
     LibraryStoreInterface? libraryStore,
+    ContentExclusionServiceInterface? contentExclusionService,
     UpdateCheckerInterface? updateChecker,
     AppUpdaterInterface? appUpdater,
     ExternalUrlLauncherInterface? externalUrlLauncher,
@@ -93,6 +105,8 @@ class AppStateController extends ChangeNotifier {
        _configStore = configStore,
        _historyStore = historyStore,
        _libraryStore = libraryStore ?? InMemoryLibraryStore(),
+       _contentExclusion =
+           contentExclusionService ?? const NoopContentExclusionService(),
        _externalPlayer = externalPlayer,
        _updateChecker = updateChecker ?? const NoopUpdateChecker(),
        _appUpdater = appUpdater ?? const NoopAppUpdater(),
@@ -117,6 +131,7 @@ class AppStateController extends ChangeNotifier {
   final ConfigStoreInterface _configStore;
   final HistoryStoreInterface _historyStore;
   final LibraryStoreInterface _libraryStore;
+  final ContentExclusionServiceInterface _contentExclusion;
   final ExternalPlayerInterface _externalPlayer;
   final UpdateCheckerInterface _updateChecker;
   final AppUpdaterInterface _appUpdater;
@@ -139,6 +154,7 @@ class AppStateController extends ChangeNotifier {
   bool _isLoadingFavorites = false;
   bool _isLoadingDetails = false;
   bool _isLoadingCollection = false;
+  bool _isLoadingCategory = false;
 
   int _moviesReqId = 0;
   int _seriesReqId = 0;
@@ -146,6 +162,8 @@ class AppStateController extends ChangeNotifier {
   int _detailsReqId = 0;
   int _favoritesReqId = 0;
   int _collectionReqId = 0;
+  int _categoryReqId = 0;
+  int _vitrinBackfillSeq = 0;
   int _sessionEpoch = 0;
   final Map<String, int> _favToggleSeq = <String, int>{};
 
@@ -153,7 +171,9 @@ class AppStateController extends ChangeNotifier {
   String? _statusMessage;
   bool _isVpnBlocked = false;
 
-  VitrinData? _vitrin;
+  VitrinData? _rawVitrin;
+  final Map<HomeCategoryKind, List<MediaItem>> _vitrinBackfill =
+      <HomeCategoryKind, List<MediaItem>>{};
   FilterOptionsData _filterOptions = const FilterOptionsData(
     genres: [],
     countries: [],
@@ -164,13 +184,13 @@ class AppStateController extends ChangeNotifier {
   String _movieDub = '';
   int _moviePage = 1;
   bool _movieIsEnd = false;
-  List<MediaItem> _movies = const [];
+  List<MediaItem> _rawMovies = const [];
 
   String _seriesOrigin = '2';
   String _seriesDub = '';
   int _seriesPage = 1;
   bool _seriesIsEnd = false;
-  List<MediaItem> _series = const [];
+  List<MediaItem> _rawSeries = const [];
 
   // Search state
   SearchQuery _searchQuery = const SearchQuery();
@@ -212,9 +232,16 @@ class AppStateController extends ChangeNotifier {
 
   // Collection state
   CollectionItem? _activeCollection;
-  List<MediaItem> _collectionItems = const [];
+  List<MediaItem> _rawCollectionItems = const [];
   int _collectionPage = 1;
   bool _collectionIsEnd = false;
+
+  // Home "See All" category state
+  HomeCategoryKind? _activeCategory;
+  List<MediaItem> _rawCategoryItems = const [];
+  List<CollectionItem> _categoryCollections = const [];
+  int _categoryPage = 1;
+  bool _categoryIsEnd = false;
 
   // Details & selection state
   VideoDetails? _activeDetails;
@@ -252,23 +279,98 @@ class AppStateController extends ChangeNotifier {
   bool get isLoadingFavorites => _isLoadingFavorites;
   bool get isLoadingDetails => _isLoadingDetails;
   bool get isLoadingCollection => _isLoadingCollection;
+  bool get isLoadingCategory => _isLoadingCategory;
   bool get isVpnBlocked => _isVpnBlocked;
   String? get errorMessage => _errorMessage;
   String? get statusMessage => _statusMessage;
 
-  VitrinData? get vitrin => _vitrin;
+  bool get excludeAsianAndAnime => _config.excludeAsianAndAnime;
+
+  bool isContentExcluded(String videoId) {
+    if (!_config.excludeAsianAndAnime) return false;
+    final cleanId = videoId.trim();
+    return cleanId.isNotEmpty && _contentExclusion.isExcluded(cleanId);
+  }
+
+  List<MediaItem> _filterItems(List<MediaItem> items) {
+    if (!_config.excludeAsianAndAnime || items.isEmpty) {
+      return items;
+    }
+    return items.where((item) => !isContentExcluded(item.videoId)).toList();
+  }
+
+  List<MediaItem> _mergeShelfWithBackfill(
+    HomeCategoryKind kind,
+    List<MediaItem> rawItems,
+  ) {
+    final filteredRaw = _filterItems(rawItems);
+    final backfill = _filterItems(_vitrinBackfill[kind] ?? const <MediaItem>[]);
+    if (backfill.isEmpty) {
+      return filteredRaw;
+    }
+    final seen = <String>{};
+    final merged = <MediaItem>[];
+    for (final item in <MediaItem>[...filteredRaw, ...backfill]) {
+      final cleanId = item.videoId.trim();
+      if (cleanId.isNotEmpty && seen.add(cleanId)) {
+        merged.add(item);
+        if (merged.length >= 12) break;
+      }
+    }
+    return merged;
+  }
+
+  VitrinData? get vitrin {
+    final raw = _rawVitrin;
+    if (raw == null) return null;
+    if (!_config.excludeAsianAndAnime) return raw;
+    return VitrinData(
+      updatedSerie: _mergeShelfWithBackfill(
+        HomeCategoryKind.updatedSeries,
+        raw.updatedSerie,
+      ),
+      newMovies: _mergeShelfWithBackfill(
+        HomeCategoryKind.newMovies,
+        raw.newMovies,
+      ),
+      newSeries: _mergeShelfWithBackfill(
+        HomeCategoryKind.newSeries,
+        raw.newSeries,
+      ),
+      nostalgy: _mergeShelfWithBackfill(
+        HomeCategoryKind.nostalgia,
+        raw.nostalgy,
+      ),
+      vige: _mergeShelfWithBackfill(HomeCategoryKind.featured, raw.vige),
+      collections: raw.collections,
+      genres: raw.genres.where((g) => !isExcludedGenreOption(g)).toList(),
+      countries: raw.countries,
+      casts: raw.casts,
+      topics: raw.topics,
+      homeMsg: raw.homeMsg,
+      adsPicUrl: raw.adsPicUrl,
+      adsLinkUrl: raw.adsLinkUrl,
+      adsText: raw.adsText,
+      newMediaYearFrom: raw.newMediaYearFrom,
+      newMediaYearTo: raw.newMediaYearTo,
+    );
+  }
+
+  List<MediaItem> get visibleRelatedMovies =>
+      _filterItems(_activeDetails?.relatedMovies ?? const <MediaItem>[]);
+
   FilterOptionsData get filterOptions => _filterOptions;
   List<WatchProgressEntry> get continueWatching => _continueWatching;
 
   String get movieOrigin => _movieOrigin;
   String get movieDub => _movieDub;
   bool get movieIsEnd => _movieIsEnd;
-  List<MediaItem> get movies => _movies;
+  List<MediaItem> get movies => _filterItems(_rawMovies);
 
   String get seriesOrigin => _seriesOrigin;
   String get seriesDub => _seriesDub;
   bool get seriesIsEnd => _seriesIsEnd;
-  List<MediaItem> get series => _series;
+  List<MediaItem> get series => _filterItems(_rawSeries);
 
   SearchQuery get searchQuery => _searchQuery;
   bool get searchIsEnd => _searchIsEnd;
@@ -284,7 +386,7 @@ class AppStateController extends ChangeNotifier {
   List<String> get recentSearches => _recentSearches;
 
   List<MediaItem> get watchlistUpdatedSeries {
-    final updated = _vitrin?.updatedSerie ?? const <MediaItem>[];
+    final updated = _rawVitrin?.updatedSerie ?? const <MediaItem>[];
     if (updated.isEmpty ||
         (_savedIds.isEmpty &&
             _likedIds.isEmpty &&
@@ -357,7 +459,7 @@ class AppStateController extends ChangeNotifier {
   }
 
   Future<MediaItem?> surpriseMeFromHome({Random? random}) async {
-    final v = _vitrin;
+    final v = vitrin;
     if (v == null) return null;
     final pool = <MediaItem>[
       ...v.vige,
@@ -376,15 +478,23 @@ class AppStateController extends ChangeNotifier {
   Future<void> _navigateToSearchQuery(SearchQuery query) async {
     _searchQuery = query.copyWith(page: 1);
     _currentSection = AppSection.search;
+    _languageReloadSeq++;
     _detailsReqId++;
     _collectionReqId++;
+    _categoryReqId++;
     _isLoadingDetails = false;
     _isLoadingCollection = false;
+    _isLoadingCategory = false;
     _activeDetails = null;
     _activeCollection = null;
-    _collectionItems = const [];
+    _rawCollectionItems = const [];
     _collectionPage = 1;
     _collectionIsEnd = false;
+    _activeCategory = null;
+    _rawCategoryItems = const [];
+    _categoryCollections = const [];
+    _categoryPage = 1;
+    _categoryIsEnd = false;
     _activePlayback = null;
     await runSearch(reset: true);
   }
@@ -399,7 +509,7 @@ class AppStateController extends ChangeNotifier {
     final clean = label.trim();
     if (clean.isEmpty) return;
     final id = matchGenreId(clean, _filterOptions.genres) ??
-        matchGenreId(clean, _vitrin?.genres ?? const []);
+        matchGenreId(clean, _rawVitrin?.genres ?? const []);
     await _navigateToSearchQuery(
       id != null ? SearchQuery(genre: id) : SearchQuery(query: clean),
     );
@@ -409,7 +519,7 @@ class AppStateController extends ChangeNotifier {
     final clean = label.trim();
     if (clean.isEmpty) return;
     final id = matchCountryId(clean, _filterOptions.countries) ??
-        matchCountryId(clean, _vitrin?.countries ?? const []);
+        matchCountryId(clean, _rawVitrin?.countries ?? const []);
     await _navigateToSearchQuery(
       id != null ? SearchQuery(country: id) : SearchQuery(query: clean),
     );
@@ -595,8 +705,13 @@ class AppStateController extends ChangeNotifier {
   }
 
   CollectionItem? get activeCollection => _activeCollection;
-  List<MediaItem> get collectionItems => _collectionItems;
+  List<MediaItem> get collectionItems => _filterItems(_rawCollectionItems);
   bool get collectionIsEnd => _collectionIsEnd;
+
+  HomeCategoryKind? get activeCategory => _activeCategory;
+  List<MediaItem> get categoryItems => _filterItems(_rawCategoryItems);
+  List<CollectionItem> get categoryCollections => _categoryCollections;
+  bool get categoryIsEnd => _categoryIsEnd;
 
   VideoDetails? get activeDetails => _activeDetails;
   int get selectedSeasonIndex => _selectedSeasonIndex;
@@ -769,6 +884,7 @@ class AppStateController extends ChangeNotifier {
   }
 
   Future<void> initialize() async {
+    final epoch = ++_sessionEpoch;
     _isBootstrapping = true;
     _errorMessage = null;
     _isVpnBlocked = false;
@@ -776,8 +892,12 @@ class AppStateController extends ChangeNotifier {
 
     try {
       await _api.bootstrap();
+      if (epoch != _sessionEpoch || _isDisposed) return;
       final vitrinData = await _api.getVitrin();
-      _vitrin = vitrinData;
+      if (epoch != _sessionEpoch || _isDisposed) return;
+      _rawVitrin = vitrinData;
+      _vitrinBackfill.clear();
+      _vitrinBackfillSeq++;
       _indexVitrin(vitrinData);
       if (vitrinData.genres.isNotEmpty || vitrinData.countries.isNotEmpty) {
         _filterOptions = FilterOptionsData(
@@ -785,17 +905,26 @@ class AppStateController extends ChangeNotifier {
           countries: vitrinData.countries,
         );
       } else {
-        _filterOptions = await _api.getFilterOptions();
+        final opts = await _api.getFilterOptions();
+        if (epoch != _sessionEpoch || _isDisposed) return;
+        _filterOptions = opts;
       }
       if (session?.loggedIn == true) {
         unawaited(_hydrateFavoritesQuietly());
       }
+      if (_config.excludeAsianAndAnime) {
+        unawaited(_warmUpExclusionsAndBackfillHome(epoch: epoch));
+      }
     } on Object catch (err) {
-      _handleError(err);
+      if (epoch == _sessionEpoch && !_isDisposed) {
+        _handleError(err);
+      }
     } finally {
-      _isBootstrapping = false;
-      notifyListeners();
-      unawaited(checkForUpdates(userInitiated: false));
+      if (epoch == _sessionEpoch && !_isDisposed) {
+        _isBootstrapping = false;
+        notifyListeners();
+        unawaited(checkForUpdates(userInitiated: false));
+      }
     }
   }
 
@@ -903,22 +1032,30 @@ class AppStateController extends ChangeNotifier {
 
   void selectSection(AppSection section) {
     _currentSection = section;
+    _languageReloadSeq++;
     _detailsReqId++;
     _collectionReqId++;
+    _categoryReqId++;
     _isLoadingDetails = false;
     _isLoadingCollection = false;
+    _isLoadingCategory = false;
     _activeDetails = null;
     _activeCollection = null;
-    _collectionItems = const [];
+    _rawCollectionItems = const [];
     _collectionPage = 1;
     _collectionIsEnd = false;
+    _activeCategory = null;
+    _rawCategoryItems = const [];
+    _categoryCollections = const [];
+    _categoryPage = 1;
+    _categoryIsEnd = false;
     _activePlayback = null;
     _errorMessage = null;
     notifyListeners();
 
-    if (section == AppSection.movies && _movies.isEmpty) {
+    if (section == AppSection.movies && _rawMovies.isEmpty) {
       loadMovies(reset: true);
-    } else if (section == AppSection.series && _series.isEmpty) {
+    } else if (section == AppSection.series && _rawSeries.isEmpty) {
       loadSeries(reset: true);
     } else if (section == AppSection.favorites) {
       loadFavorites(reset: true);
@@ -976,9 +1113,11 @@ class AppStateController extends ChangeNotifier {
 
   Future<void> _reloadCatalogForLanguageChange() async {
     final seq = ++_languageReloadSeq;
+    final epoch = _sessionEpoch;
     final reloadDetailsId = _activeDetails?.videoId ?? _pendingDetailsVideoId;
     final reloadDetailsLinkId = _selectedLinkId;
     final reloadCollection = _activeCollection;
+    final reloadCategory = _activeCategory;
     final wasPlaying = _activePlayback != null;
 
     _knownTitlesById.clear();
@@ -986,14 +1125,17 @@ class AppStateController extends ChangeNotifier {
     _seriesReqId++;
     _searchReqId++;
     _collectionReqId++;
+    _categoryReqId++;
     _detailsReqId++;
     _favoritesReqId++;
+    _vitrinBackfillSeq++;
+    _vitrinBackfill.clear();
 
-    _movies = const [];
+    _rawMovies = const [];
     _moviePage = 1;
     _movieIsEnd = false;
     _isLoadingMovies = _currentSection == AppSection.movies;
-    _series = const [];
+    _rawSeries = const [];
     _seriesPage = 1;
     _seriesIsEnd = false;
     _isLoadingSeries = _currentSection == AppSection.series;
@@ -1001,10 +1143,23 @@ class AppStateController extends ChangeNotifier {
     _searchQuery = _searchQuery.copyWith(page: 1);
     _searchIsEnd = false;
     _isLoadingSearch = false;
-    _collectionItems = const [];
+    _rawCollectionItems = const [];
     _collectionPage = 1;
     _collectionIsEnd = false;
     _isLoadingCollection = false;
+    _rawCategoryItems = const [];
+    _categoryCollections = const [];
+    _categoryPage = 1;
+    _categoryIsEnd = false;
+    _isLoadingCategory = false;
+    // Clear underlying non-reloaded overlays so pressing Back never lands on an
+    // orphaned empty screen.
+    if (reloadDetailsId != null && !wasPlaying) {
+      _activeCollection = null;
+      _activeCategory = null;
+    } else if (reloadCollection != null) {
+      _activeCategory = null;
+    }
     _isLoadingDetails = false;
     _isLoadingFavorites = false;
     _pendingDetailsVideoId = null;
@@ -1012,8 +1167,10 @@ class AppStateController extends ChangeNotifier {
 
     try {
       final vitrinData = await _api.getVitrin();
-      if (seq != _languageReloadSeq || _isDisposed) return;
-      _vitrin = vitrinData;
+      if (seq != _languageReloadSeq || epoch != _sessionEpoch || _isDisposed) {
+        return;
+      }
+      _rawVitrin = vitrinData;
       _indexVitrin(vitrinData);
       if (vitrinData.genres.isNotEmpty || vitrinData.countries.isNotEmpty) {
         _filterOptions = FilterOptionsData(
@@ -1022,17 +1179,24 @@ class AppStateController extends ChangeNotifier {
         );
       }
       notifyListeners();
+      if (_config.excludeAsianAndAnime) {
+        unawaited(_warmUpExclusionsAndBackfillHome(epoch: epoch));
+      }
     } on Object {
       // Fail quietly on language refresh so the UI stays responsive.
     }
 
-    if (seq != _languageReloadSeq || _isDisposed) return;
+    if (seq != _languageReloadSeq || epoch != _sessionEpoch || _isDisposed) {
+      return;
+    }
     if (reloadDetailsId != null && !wasPlaying) {
       unawaited(
         openDetails(reloadDetailsId, preferredLinkId: reloadDetailsLinkId),
       );
     } else if (reloadCollection != null) {
       unawaited(openCollection(reloadCollection));
+    } else if (reloadCategory != null) {
+      unawaited(openHomeCategory(reloadCategory));
     } else if (_currentSection == AppSection.movies) {
       unawaited(loadMovies(reset: true));
     } else if (_currentSection == AppSection.series) {
@@ -1102,6 +1266,216 @@ class AppStateController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setExcludeAsianAndAnime(bool enabled) {
+    if (_config.excludeAsianAndAnime == enabled) return;
+    _config = _config.copyWith(excludeAsianAndAnime: enabled);
+    _configStore.save(_config);
+    _vitrinBackfillSeq++;
+    _vitrinBackfill.clear();
+    notifyListeners();
+    if (enabled) {
+      unawaited(_warmUpExclusionsAndBackfillHome(epoch: _sessionEpoch));
+      if (_currentSection == AppSection.movies &&
+          movies.length < 6 &&
+          !_movieIsEnd &&
+          !_isLoadingMovies) {
+        unawaited(loadMovies(reset: false));
+      } else if (_currentSection == AppSection.series &&
+          series.length < 6 &&
+          !_seriesIsEnd &&
+          !_isLoadingSeries) {
+        unawaited(loadSeries(reset: false));
+      } else if (_activeCollection != null &&
+          collectionItems.length < 6 &&
+          !_collectionIsEnd &&
+          !_isLoadingCollection) {
+        unawaited(loadMoreCollection());
+      } else if (_activeCategory != null &&
+          _activeCategory != HomeCategoryKind.collections &&
+          categoryItems.length < 6 &&
+          !_categoryIsEnd &&
+          !_isLoadingCategory) {
+        unawaited(loadMoreCategory());
+      }
+    }
+  }
+
+  List<MediaItem> _rawShelfFor(HomeCategoryKind kind, VitrinData raw) {
+    switch (kind) {
+      case HomeCategoryKind.featured:
+        return raw.vige;
+      case HomeCategoryKind.updatedSeries:
+        return raw.updatedSerie;
+      case HomeCategoryKind.newMovies:
+        return raw.newMovies;
+      case HomeCategoryKind.newSeries:
+        return raw.newSeries;
+      case HomeCategoryKind.nostalgia:
+        return raw.nostalgy;
+      case HomeCategoryKind.collections:
+        return const <MediaItem>[];
+    }
+  }
+
+  ({bool? isMovie, String sortBy}) _exclusionScopeForCategory(
+    HomeCategoryKind kind,
+  ) {
+    switch (kind) {
+      case HomeCategoryKind.updatedSeries:
+        return (isMovie: false, sortBy: 'LastUpdatedSerie');
+      case HomeCategoryKind.newMovies:
+        return (isMovie: true, sortBy: 'NewMovie');
+      case HomeCategoryKind.newSeries:
+        return (isMovie: false, sortBy: 'NewMovie');
+      case HomeCategoryKind.featured:
+      case HomeCategoryKind.nostalgia:
+      case HomeCategoryKind.collections:
+        return (isMovie: null, sortBy: 'NewMovie');
+    }
+  }
+
+  SearchQuery? _categoryQueryFor(HomeCategoryKind kind, {int page = 1}) {
+    final yearFrom = _rawVitrin?.newMediaYearFrom ?? '';
+    final yearTo = _rawVitrin?.newMediaYearTo ?? '';
+    switch (kind) {
+      case HomeCategoryKind.featured:
+        return SearchQuery(genre: '851', sortBy: 'NewMovie', page: page);
+      case HomeCategoryKind.updatedSeries:
+        return SearchQuery(
+          mediaType: 'serie',
+          sortBy: 'LastUpdatedSerie',
+          page: page,
+        );
+      case HomeCategoryKind.newMovies:
+        return SearchQuery(
+          mediaType: 'movie',
+          yearFrom: yearFrom,
+          yearTo: yearTo,
+          sortBy: 'NewMovie',
+          page: page,
+        );
+      case HomeCategoryKind.newSeries:
+        return SearchQuery(
+          mediaType: 'serie',
+          yearFrom: yearFrom,
+          yearTo: yearTo,
+          sortBy: 'NewMovie',
+          page: page,
+        );
+      case HomeCategoryKind.nostalgia:
+        return SearchQuery(genre: '881', sortBy: 'NewMovie', page: page);
+      case HomeCategoryKind.collections:
+        return null;
+    }
+  }
+
+  Future<void> _warmUpExclusionsAndBackfillHome({required int epoch}) async {
+    if (!_config.excludeAsianAndAnime || _isDisposed) return;
+    final changed = await _contentExclusion.warmUp(depth: 1);
+    if (epoch != _sessionEpoch || _isDisposed || !_config.excludeAsianAndAnime) {
+      return;
+    }
+    if (changed) {
+      notifyListeners();
+    }
+    await _backfillShortHomeShelves(epoch: epoch);
+  }
+
+  Future<void> _backfillShortHomeShelves({required int epoch}) async {
+    final raw = _rawVitrin;
+    if (raw == null || !_config.excludeAsianAndAnime || _isDisposed) return;
+    final seq = ++_vitrinBackfillSeq;
+    const mediaKinds = <HomeCategoryKind>[
+      HomeCategoryKind.featured,
+      HomeCategoryKind.updatedSeries,
+      HomeCategoryKind.newMovies,
+      HomeCategoryKind.newSeries,
+      HomeCategoryKind.nostalgia,
+    ];
+
+    for (final kind in mediaKinds) {
+      if (seq != _vitrinBackfillSeq ||
+          epoch != _sessionEpoch ||
+          _isDisposed ||
+          !_config.excludeAsianAndAnime) {
+        return;
+      }
+      final rawShelf = _rawShelfFor(kind, raw);
+      if (rawShelf.isEmpty) continue;
+      final filteredRaw = _filterItems(rawShelf);
+      // Only backfill when exclusion actually removed items from this shelf.
+      if (filteredRaw.length >= rawShelf.length || filteredRaw.length >= 6) {
+        continue;
+      }
+      final mergedExisting = _mergeShelfWithBackfill(kind, rawShelf);
+      if (mergedExisting.length >= 6) {
+        continue;
+      }
+
+      final scope = _exclusionScopeForCategory(kind);
+      final collected = List<MediaItem>.from(
+        _vitrinBackfill[kind] ?? const <MediaItem>[],
+      );
+      final seenIds = <String>{
+        ...filteredRaw.map((e) => e.videoId.trim()),
+        ...collected.map((e) => e.videoId.trim()),
+      };
+      var visibleCount = mergedExisting.length;
+      var changedShelf = false;
+
+      for (var pageNo = 1; pageNo <= 2 && visibleCount < 6; pageNo++) {
+        final query = _categoryQueryFor(kind, page: pageNo);
+        if (query == null) break;
+        if (pageNo > 1) {
+          await _contentExclusion.expandForPage(
+            pageNo,
+            isMovie: scope.isMovie,
+            sortBy: scope.sortBy,
+          );
+          if (seq != _vitrinBackfillSeq ||
+              epoch != _sessionEpoch ||
+              _isDisposed ||
+              !_config.excludeAsianAndAnime) {
+            return;
+          }
+        }
+        try {
+          final page = await _api.search(query);
+          if (seq != _vitrinBackfillSeq ||
+              epoch != _sessionEpoch ||
+              _isDisposed ||
+              !_config.excludeAsianAndAnime) {
+            return;
+          }
+          _indexMediaItems(page.items);
+          for (final item in page.items) {
+            final cleanId = item.videoId.trim();
+            if (cleanId.isEmpty || !seenIds.add(cleanId)) continue;
+            collected.add(item);
+            if (!isContentExcluded(cleanId)) {
+              visibleCount++;
+              changedShelf = true;
+            }
+          }
+          if (page.isEnd || page.items.isEmpty) {
+            break;
+          }
+        } on Object {
+          break;
+        }
+      }
+
+      if (changedShelf &&
+          seq == _vitrinBackfillSeq &&
+          epoch == _sessionEpoch &&
+          !_isDisposed &&
+          _config.excludeAsianAndAnime) {
+        _vitrinBackfill[kind] = collected;
+        notifyListeners();
+      }
+    }
+  }
+
   void removeRecentSearch(String query) {
     _libraryStore.removeRecentSearch(query);
     _syncLibraryFromStore();
@@ -1144,6 +1518,7 @@ class AppStateController extends ChangeNotifier {
 
   BackupImportSummary importBackupJson(String rawJson, {bool merge = true}) {
     final prevApiLang = _effectiveRequestTitleLanguage;
+    final prevExclude = _config.excludeAsianAndAnime;
     final summary = _backupService.importJson(
       rawJson,
       configStore: _configStore,
@@ -1153,6 +1528,11 @@ class AppStateController extends ChangeNotifier {
     );
     _config = _configStore.load();
     final nextApiLang = _effectiveRequestTitleLanguage;
+    final nextExclude = _config.excludeAsianAndAnime;
+    if (prevExclude != nextExclude) {
+      _vitrinBackfillSeq++;
+      _vitrinBackfill.clear();
+    }
     _continueWatching = _historyStore.loadContinueWatching();
     _syncLibraryFromStore();
     if (!merge) {
@@ -1164,6 +1544,8 @@ class AppStateController extends ChangeNotifier {
     notifyListeners();
     if (prevApiLang != nextApiLang) {
       unawaited(_reloadCatalogForLanguageChange());
+    } else if (!prevExclude && nextExclude) {
+      unawaited(_warmUpExclusionsAndBackfillHome(epoch: _sessionEpoch));
     }
     return summary;
   }
@@ -1178,37 +1560,74 @@ class AppStateController extends ChangeNotifier {
     if (reset) {
       _moviePage = 1;
       _movieIsEnd = false;
-      _movies = const [];
+      _rawMovies = const [];
     } else if (_movieIsEnd || _isLoadingMovies) {
       return;
     }
 
     final reqId = ++_moviesReqId;
-    final requestedPage = _moviePage;
+    var requestedPage = _moviePage;
     _isLoadingMovies = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      final page = await _api.getMediaList(
-        isMovie: true,
-        origin: _movieOrigin,
-        dub: _movieDub,
-        page: requestedPage,
-      );
-      if (reqId != _moviesReqId) return;
-      _movies = reset ? page.items : <MediaItem>[..._movies, ...page.items];
-      _indexMediaItems(page.items);
-      _movieIsEnd = page.isEnd;
-      if (!_movieIsEnd) {
-        _moviePage++;
+      final seenIds = _rawMovies.map((e) => e.videoId.trim()).toSet();
+      final merged = List<MediaItem>.from(_rawMovies);
+      var pagesFetched = 0;
+      var addedVisible = 0;
+
+      while (pagesFetched < 4) {
+        if (_config.excludeAsianAndAnime) {
+          await _contentExclusion.expandForPage(
+            requestedPage,
+            isMovie: true,
+            sortBy: 'NewMovie',
+          );
+          if (reqId != _moviesReqId || _isDisposed) return;
+        }
+        final page = await _api.getMediaList(
+          isMovie: true,
+          origin: _movieOrigin,
+          dub: _movieDub,
+          page: requestedPage,
+        );
+        if (reqId != _moviesReqId || _isDisposed) return;
+        pagesFetched++;
+        var excludedOnPage = 0;
+        for (final item in page.items) {
+          final cleanId = item.videoId.trim();
+          if (isContentExcluded(cleanId)) {
+            excludedOnPage++;
+          }
+          if (cleanId.isNotEmpty && seenIds.add(cleanId)) {
+            merged.add(item);
+            if (!isContentExcluded(cleanId)) {
+              addedVisible++;
+            }
+          }
+        }
+        _rawMovies = List<MediaItem>.unmodifiable(merged);
+        _indexMediaItems(page.items);
+        _movieIsEnd = page.isEnd;
+        if (!_movieIsEnd) {
+          requestedPage++;
+          _moviePage = requestedPage;
+        }
+        if (!_config.excludeAsianAndAnime ||
+            _movieIsEnd ||
+            addedVisible >= 12 ||
+            page.items.isEmpty ||
+            excludedOnPage == 0) {
+          break;
+        }
       }
     } on Object catch (err) {
-      if (reqId == _moviesReqId) {
+      if (reqId == _moviesReqId && !_isDisposed) {
         _handleError(err);
       }
     } finally {
-      if (reqId == _moviesReqId) {
+      if (reqId == _moviesReqId && !_isDisposed) {
         _isLoadingMovies = false;
         notifyListeners();
       }
@@ -1225,37 +1644,74 @@ class AppStateController extends ChangeNotifier {
     if (reset) {
       _seriesPage = 1;
       _seriesIsEnd = false;
-      _series = const [];
+      _rawSeries = const [];
     } else if (_seriesIsEnd || _isLoadingSeries) {
       return;
     }
 
     final reqId = ++_seriesReqId;
-    final requestedPage = _seriesPage;
+    var requestedPage = _seriesPage;
     _isLoadingSeries = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      final page = await _api.getMediaList(
-        isMovie: false,
-        origin: _seriesOrigin,
-        dub: _seriesDub,
-        page: requestedPage,
-      );
-      if (reqId != _seriesReqId) return;
-      _series = reset ? page.items : <MediaItem>[..._series, ...page.items];
-      _indexMediaItems(page.items);
-      _seriesIsEnd = page.isEnd;
-      if (!_seriesIsEnd) {
-        _seriesPage++;
+      final seenIds = _rawSeries.map((e) => e.videoId.trim()).toSet();
+      final merged = List<MediaItem>.from(_rawSeries);
+      var pagesFetched = 0;
+      var addedVisible = 0;
+
+      while (pagesFetched < 4) {
+        if (_config.excludeAsianAndAnime) {
+          await _contentExclusion.expandForPage(
+            requestedPage,
+            isMovie: false,
+            sortBy: 'NewMovie',
+          );
+          if (reqId != _seriesReqId || _isDisposed) return;
+        }
+        final page = await _api.getMediaList(
+          isMovie: false,
+          origin: _seriesOrigin,
+          dub: _seriesDub,
+          page: requestedPage,
+        );
+        if (reqId != _seriesReqId || _isDisposed) return;
+        pagesFetched++;
+        var excludedOnPage = 0;
+        for (final item in page.items) {
+          final cleanId = item.videoId.trim();
+          if (isContentExcluded(cleanId)) {
+            excludedOnPage++;
+          }
+          if (cleanId.isNotEmpty && seenIds.add(cleanId)) {
+            merged.add(item);
+            if (!isContentExcluded(cleanId)) {
+              addedVisible++;
+            }
+          }
+        }
+        _rawSeries = List<MediaItem>.unmodifiable(merged);
+        _indexMediaItems(page.items);
+        _seriesIsEnd = page.isEnd;
+        if (!_seriesIsEnd) {
+          requestedPage++;
+          _seriesPage = requestedPage;
+        }
+        if (!_config.excludeAsianAndAnime ||
+            _seriesIsEnd ||
+            addedVisible >= 12 ||
+            page.items.isEmpty ||
+            excludedOnPage == 0) {
+          break;
+        }
       }
     } on Object catch (err) {
-      if (reqId == _seriesReqId) {
+      if (reqId == _seriesReqId && !_isDisposed) {
         _handleError(err);
       }
     } finally {
-      if (reqId == _seriesReqId) {
+      if (reqId == _seriesReqId && !_isDisposed) {
         _isLoadingSeries = false;
         notifyListeners();
       }
@@ -1276,15 +1732,23 @@ class AppStateController extends ChangeNotifier {
     if (quickText != null) {
       _searchQuery = _searchQuery.copyWith(query: quickText, page: 1);
       _currentSection = AppSection.search;
+      _languageReloadSeq++;
       _detailsReqId++;
       _collectionReqId++;
+      _categoryReqId++;
       _isLoadingDetails = false;
       _isLoadingCollection = false;
+      _isLoadingCategory = false;
       _activeDetails = null;
       _activeCollection = null;
-      _collectionItems = const [];
+      _rawCollectionItems = const [];
       _collectionPage = 1;
       _collectionIsEnd = false;
+      _activeCategory = null;
+      _rawCategoryItems = const [];
+      _categoryCollections = const [];
+      _categoryPage = 1;
+      _categoryIsEnd = false;
       _activePlayback = null;
     }
     if (reset) {
@@ -1457,8 +1921,9 @@ class AppStateController extends ChangeNotifier {
       return;
     }
     final reqId = ++_collectionReqId;
+    _languageReloadSeq++;
     _activeCollection = collection;
-    _collectionItems = const [];
+    _rawCollectionItems = const [];
     _collectionPage = 1;
     _collectionIsEnd = false;
     _isLoadingCollection = true;
@@ -1467,25 +1932,12 @@ class AppStateController extends ChangeNotifier {
     _activePlayback = null;
     notifyListeners();
 
-    try {
-      final page = await _api.getCollectionMovies(cleanId, page: 1);
-      if (reqId != _collectionReqId) return;
-      _collectionItems = page.items;
-      _indexMediaItems(page.items);
-      _collectionIsEnd = page.isEnd;
-      if (!_collectionIsEnd) {
-        _collectionPage = 2;
-      }
-    } on Object catch (err) {
-      if (reqId == _collectionReqId) {
-        _handleError(err);
-      }
-    } finally {
-      if (reqId == _collectionReqId) {
-        _isLoadingCollection = false;
-        notifyListeners();
-      }
-    }
+    await _fetchCollectionPages(
+      collectionId: cleanId,
+      reqId: reqId,
+      startPage: 1,
+      initialItems: const <MediaItem>[],
+    );
   }
 
   Future<void> loadMoreCollection() async {
@@ -1499,31 +1951,76 @@ class AppStateController extends ChangeNotifier {
     _errorMessage = null;
     notifyListeners();
 
+    await _fetchCollectionPages(
+      collectionId: col.id.trim(),
+      reqId: reqId,
+      startPage: requestedPage,
+      initialItems: _rawCollectionItems,
+    );
+  }
+
+  Future<void> _fetchCollectionPages({
+    required String collectionId,
+    required int reqId,
+    required int startPage,
+    required List<MediaItem> initialItems,
+  }) async {
     try {
-      final page = await _api.getCollectionMovies(
-        col.id.trim(),
-        page: requestedPage,
-      );
-      if (reqId != _collectionReqId) return;
-      final seen = _collectionItems.map((e) => e.videoId).toSet();
-      final merged = <MediaItem>[..._collectionItems];
-      for (final item in page.items) {
-        if (seen.add(item.videoId)) {
-          merged.add(item);
+      var requestedPage = startPage;
+      final seenIds = initialItems.map((e) => e.videoId.trim()).toSet();
+      final merged = List<MediaItem>.from(initialItems);
+      var pagesFetched = 0;
+      var addedVisible = 0;
+
+      while (pagesFetched < 4) {
+        if (_config.excludeAsianAndAnime) {
+          await _contentExclusion.expandForPage(
+            requestedPage,
+            isMovie: null,
+            sortBy: 'NewMovie',
+          );
+          if (reqId != _collectionReqId || _isDisposed) return;
+        }
+        final page = await _api.getCollectionMovies(
+          collectionId,
+          page: requestedPage,
+        );
+        if (reqId != _collectionReqId || _isDisposed) return;
+        pagesFetched++;
+        var excludedOnPage = 0;
+        for (final item in page.items) {
+          final cleanId = item.videoId.trim();
+          if (isContentExcluded(cleanId)) {
+            excludedOnPage++;
+          }
+          if (cleanId.isNotEmpty && seenIds.add(cleanId)) {
+            merged.add(item);
+            if (!isContentExcluded(cleanId)) {
+              addedVisible++;
+            }
+          }
+        }
+        _rawCollectionItems = List<MediaItem>.unmodifiable(merged);
+        _indexMediaItems(page.items);
+        _collectionIsEnd = page.isEnd;
+        if (!_collectionIsEnd) {
+          requestedPage++;
+          _collectionPage = requestedPage;
+        }
+        if (!_config.excludeAsianAndAnime ||
+            _collectionIsEnd ||
+            addedVisible >= 12 ||
+            page.items.isEmpty ||
+            excludedOnPage == 0) {
+          break;
         }
       }
-      _collectionItems = merged;
-      _indexMediaItems(page.items);
-      _collectionIsEnd = page.isEnd;
-      if (!_collectionIsEnd) {
-        _collectionPage++;
-      }
     } on Object catch (err) {
-      if (reqId == _collectionReqId) {
+      if (reqId == _collectionReqId && !_isDisposed) {
         _handleError(err);
       }
     } finally {
-      if (reqId == _collectionReqId) {
+      if (reqId == _collectionReqId && !_isDisposed) {
         _isLoadingCollection = false;
         notifyListeners();
       }
@@ -1531,12 +2028,166 @@ class AppStateController extends ChangeNotifier {
   }
 
   void closeCollection() {
+    _languageReloadSeq++;
     _collectionReqId++;
     _isLoadingCollection = false;
     _activeCollection = null;
-    _collectionItems = const [];
+    _rawCollectionItems = const [];
     _collectionPage = 1;
     _collectionIsEnd = false;
+    notifyListeners();
+  }
+
+  Future<void> openHomeCategory(HomeCategoryKind kind) async {
+    final reqId = ++_categoryReqId;
+    _languageReloadSeq++;
+    _collectionReqId++;
+    _detailsReqId++;
+    _isLoadingCollection = false;
+    _isLoadingDetails = false;
+    _activeCollection = null;
+    _rawCollectionItems = const [];
+    _collectionPage = 1;
+    _collectionIsEnd = false;
+    _activeDetails = null;
+    _activePlayback = null;
+
+    _activeCategory = kind;
+    _rawCategoryItems = const [];
+    _categoryCollections = const [];
+    _categoryPage = 1;
+    _categoryIsEnd = false;
+    _isLoadingCategory = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    await _fetchCategoryPages(
+      kind: kind,
+      reqId: reqId,
+      startPage: 1,
+      initialMedia: const <MediaItem>[],
+      initialCollections: const <CollectionItem>[],
+    );
+  }
+
+  Future<void> loadMoreCategory() async {
+    final kind = _activeCategory;
+    if (kind == null || _categoryIsEnd || _isLoadingCategory) {
+      return;
+    }
+    final reqId = ++_categoryReqId;
+    final requestedPage = _categoryPage;
+    _isLoadingCategory = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    await _fetchCategoryPages(
+      kind: kind,
+      reqId: reqId,
+      startPage: requestedPage,
+      initialMedia: _rawCategoryItems,
+      initialCollections: _categoryCollections,
+    );
+  }
+
+  Future<void> _fetchCategoryPages({
+    required HomeCategoryKind kind,
+    required int reqId,
+    required int startPage,
+    required List<MediaItem> initialMedia,
+    required List<CollectionItem> initialCollections,
+  }) async {
+    try {
+      if (kind == HomeCategoryKind.collections) {
+        final page = await _api.getCollections(page: startPage);
+        if (reqId != _categoryReqId || _isDisposed) return;
+        String collectionKey(CollectionItem c) =>
+            c.id.trim().isNotEmpty ? c.id.trim() : c.title.trim();
+        final seen = initialCollections.map(collectionKey).toSet();
+        final merged = List<CollectionItem>.from(initialCollections);
+        for (final col in page.items) {
+          final key = collectionKey(col);
+          if (key.isNotEmpty && seen.add(key)) {
+            merged.add(col);
+          }
+        }
+        _categoryCollections = List<CollectionItem>.unmodifiable(merged);
+        _categoryIsEnd = page.isEnd;
+        if (!_categoryIsEnd) {
+          _categoryPage = startPage + 1;
+        }
+        return;
+      }
+
+      final scope = _exclusionScopeForCategory(kind);
+      var requestedPage = startPage;
+      final seenIds = initialMedia.map((e) => e.videoId.trim()).toSet();
+      final merged = List<MediaItem>.from(initialMedia);
+      var pagesFetched = 0;
+      var addedVisible = 0;
+
+      while (pagesFetched < 4) {
+        if (_config.excludeAsianAndAnime) {
+          await _contentExclusion.expandForPage(
+            requestedPage,
+            isMovie: scope.isMovie,
+            sortBy: scope.sortBy,
+          );
+          if (reqId != _categoryReqId || _isDisposed) return;
+        }
+        final query = _categoryQueryFor(kind, page: requestedPage)!;
+        final page = await _api.search(query);
+        if (reqId != _categoryReqId || _isDisposed) return;
+        pagesFetched++;
+        var excludedOnPage = 0;
+        for (final item in page.items) {
+          final cleanId = item.videoId.trim();
+          if (isContentExcluded(cleanId)) {
+            excludedOnPage++;
+          }
+          if (cleanId.isNotEmpty && seenIds.add(cleanId)) {
+            merged.add(item);
+            if (!isContentExcluded(cleanId)) {
+              addedVisible++;
+            }
+          }
+        }
+        _rawCategoryItems = List<MediaItem>.unmodifiable(merged);
+        _indexMediaItems(page.items);
+        _categoryIsEnd = page.isEnd;
+        if (!_categoryIsEnd) {
+          requestedPage++;
+          _categoryPage = requestedPage;
+        }
+        if (!_config.excludeAsianAndAnime ||
+            _categoryIsEnd ||
+            addedVisible >= 12 ||
+            page.items.isEmpty ||
+            excludedOnPage == 0) {
+          break;
+        }
+      }
+    } on Object catch (err) {
+      if (reqId == _categoryReqId && !_isDisposed) {
+        _handleError(err);
+      }
+    } finally {
+      if (reqId == _categoryReqId && !_isDisposed) {
+        _isLoadingCategory = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  void closeCategory() {
+    _languageReloadSeq++;
+    _categoryReqId++;
+    _isLoadingCategory = false;
+    _activeCategory = null;
+    _rawCategoryItems = const [];
+    _categoryCollections = const [];
+    _categoryPage = 1;
+    _categoryIsEnd = false;
     notifyListeners();
   }
 
@@ -1575,6 +2226,7 @@ class AppStateController extends ChangeNotifier {
     if (cleanId.isNotEmpty) {
       _dismissedEpisodeAlertIds.add(cleanId);
     }
+    _contentExclusion.recordDetails(details);
     if (!details.isFavorite && !_likedIds.contains(cleanId)) {
       _remoteFavoriteIds.remove(cleanId);
     }
@@ -1997,38 +2649,55 @@ class AppStateController extends ChangeNotifier {
     notifyListeners();
     try {
       await _api.login(phone, password);
-      _sessionEpoch++;
+      if (_isDisposed) return false;
+      final epoch = ++_sessionEpoch;
+      final langSeq = ++_languageReloadSeq;
       _favToggleSeq.clear();
       _config = _configStore.load();
 
       // Clear guest-cached lists so next visits fetch authenticated/VIP state.
-      _languageReloadSeq++;
       _moviesReqId++;
       _seriesReqId++;
       _searchReqId++;
       _collectionReqId++;
+      _categoryReqId++;
       _detailsReqId++;
       _favoritesReqId++;
+      _vitrinBackfillSeq++;
+      _vitrinBackfill.clear();
       _isLoadingMovies = false;
       _isLoadingSeries = false;
       _isLoadingSearch = false;
       _isLoadingCollection = false;
+      _isLoadingCategory = false;
       _isLoadingDetails = false;
       _isLoadingFavorites = false;
       _pendingDetailsVideoId = null;
       _knownTitlesById.clear();
-      _movies = const [];
+      _rawMovies = const [];
       _moviePage = 1;
       _movieIsEnd = false;
-      _series = const [];
+      _rawSeries = const [];
       _seriesPage = 1;
       _seriesIsEnd = false;
       _searchResults = const [];
       _searchQuery = _searchQuery.copyWith(page: 1);
       _searchIsEnd = false;
+      _rawCollectionItems = const [];
+      _collectionPage = 1;
+      _collectionIsEnd = false;
+      _activeCollection = null;
+      _rawCategoryItems = const [];
+      _categoryCollections = const [];
+      _categoryPage = 1;
+      _categoryIsEnd = false;
+      _activeCategory = null;
 
       final vitrinData = await _api.getVitrin();
-      _vitrin = vitrinData;
+      if (epoch != _sessionEpoch || langSeq != _languageReloadSeq || _isDisposed) {
+        return false;
+      }
+      _rawVitrin = vitrinData;
       _indexVitrin(vitrinData);
       if (vitrinData.genres.isNotEmpty || vitrinData.countries.isNotEmpty) {
         _filterOptions = FilterOptionsData(
@@ -2038,6 +2707,9 @@ class AppStateController extends ChangeNotifier {
       }
 
       unawaited(_hydrateFavoritesQuietly());
+      if (_config.excludeAsianAndAnime) {
+        unawaited(_warmUpExclusionsAndBackfillHome(epoch: epoch));
+      }
       if (_activeDetails != null) {
         unawaited(openDetails(_activeDetails!.videoId));
       }
@@ -2069,19 +2741,23 @@ class AppStateController extends ChangeNotifier {
     _detailsReqId++;
     _favoritesReqId++;
     _collectionReqId++;
+    _categoryReqId++;
+    _vitrinBackfillSeq++;
+    _vitrinBackfill.clear();
     _isLoadingMovies = false;
     _isLoadingSeries = false;
     _isLoadingSearch = false;
     _isLoadingFavorites = false;
     _isLoadingDetails = false;
     _isLoadingCollection = false;
+    _isLoadingCategory = false;
     _pendingDetailsVideoId = null;
     _knownTitlesById.clear();
 
-    _movies = const [];
+    _rawMovies = const [];
     _moviePage = 1;
     _movieIsEnd = false;
-    _series = const [];
+    _rawSeries = const [];
     _seriesPage = 1;
     _seriesIsEnd = false;
     _searchResults = const [];
@@ -2094,9 +2770,14 @@ class AppStateController extends ChangeNotifier {
     _favoritesIsEnd = true;
     _syncLibraryFromStore();
     _activeCollection = null;
-    _collectionItems = const [];
+    _rawCollectionItems = const [];
     _collectionPage = 1;
     _collectionIsEnd = false;
+    _activeCategory = null;
+    _rawCategoryItems = const [];
+    _categoryCollections = const [];
+    _categoryPage = 1;
+    _categoryIsEnd = false;
     _activeDetails = null;
     _activePlayback = null;
 
@@ -2119,44 +2800,70 @@ class AppStateController extends ChangeNotifier {
 
   Future<void> changeCatalogTitleLanguage(String lang) async {
     final seq = ++_languageReloadSeq;
+    final epoch = _sessionEpoch;
+    final reloadCategory = _activeCategory;
     _errorMessage = null;
     try {
       await _api.setTitleLanguage(lang);
-      if (seq != _languageReloadSeq || _isDisposed) return;
+      if (seq != _languageReloadSeq || epoch != _sessionEpoch || _isDisposed) {
+        return;
+      }
       _knownTitlesById.clear();
       _moviesReqId++;
       _seriesReqId++;
       _searchReqId++;
       _collectionReqId++;
+      _categoryReqId++;
       _detailsReqId++;
       _favoritesReqId++;
-      _movies = const [];
+      _vitrinBackfillSeq++;
+      _vitrinBackfill.clear();
+      _rawMovies = const [];
       _moviePage = 1;
       _movieIsEnd = false;
       _isLoadingMovies = false;
-      _series = const [];
+      _rawSeries = const [];
       _seriesPage = 1;
       _seriesIsEnd = false;
       _isLoadingSeries = false;
+      _rawCollectionItems = const [];
+      _collectionPage = 1;
+      _collectionIsEnd = false;
+      _isLoadingCollection = false;
+      _activeCollection = null;
+      _rawCategoryItems = const [];
+      _categoryCollections = const [];
+      _categoryPage = 1;
+      _categoryIsEnd = false;
+      _isLoadingCategory = false;
+      _activeCategory = null;
       _searchResults = const [];
       _searchQuery = _searchQuery.copyWith(page: 1);
       _searchIsEnd = false;
       _isLoadingSearch = false;
       _pendingDetailsVideoId = null;
       final v = await _api.getVitrin();
-      if (seq != _languageReloadSeq || _isDisposed) return;
-      _vitrin = v;
+      if (seq != _languageReloadSeq || epoch != _sessionEpoch || _isDisposed) {
+        return;
+      }
+      _rawVitrin = v;
       _indexVitrin(v);
+      if (_config.excludeAsianAndAnime) {
+        unawaited(_warmUpExclusionsAndBackfillHome(epoch: epoch));
+      }
+      if (reloadCategory != null) {
+        unawaited(openHomeCategory(reloadCategory));
+      }
       _statusMessage = strings.tr(
         'Catalog title language updated.',
         'زبان عناوین فیلم و سریال تغییر یافت.',
       );
     } on Object catch (err) {
-      if (seq == _languageReloadSeq && !_isDisposed) {
+      if (seq == _languageReloadSeq && epoch == _sessionEpoch && !_isDisposed) {
         _handleError(err);
       }
     }
-    if (seq == _languageReloadSeq && !_isDisposed) {
+    if (seq == _languageReloadSeq && epoch == _sessionEpoch && !_isDisposed) {
       notifyListeners();
     }
   }

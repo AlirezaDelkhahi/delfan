@@ -65,10 +65,40 @@ class CollectionScreen extends StatelessWidget {
               ? const Center(child: CircularProgressIndicator())
               : items.isEmpty
                   ? Center(
-                      child: Text(
-                        strings.noResults,
-                        style: const TextStyle(
-                          color: DelfanColors.textSecondary,
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              strings.noResults,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: DelfanColors.textSecondary,
+                              ),
+                            ),
+                            if (!controller.collectionIsEnd) ...[
+                              const SizedBox(height: 14),
+                              FilledButton.tonalIcon(
+                                key: const ValueKey(
+                                  'collection_load_more_empty_btn',
+                                ),
+                                onPressed: controller.isLoadingCollection
+                                    ? null
+                                    : controller.loadMoreCollection,
+                                icon: controller.isLoadingCollection
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(Icons.expand_more_rounded),
+                                label: Text(strings.loadMore),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     )

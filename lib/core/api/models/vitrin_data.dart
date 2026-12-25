@@ -17,6 +17,8 @@ class VitrinData {
     this.adsPicUrl = '',
     this.adsLinkUrl = '',
     this.adsText = '',
+    this.newMediaYearFrom = '',
+    this.newMediaYearTo = '',
   });
 
   final List<MediaItem> updatedSerie;
@@ -33,4 +35,6 @@ class VitrinData {
   final String adsPicUrl;
   final String adsLinkUrl;
   final String adsText;
+  final String newMediaYearFrom;
+  final String newMediaYearTo;
 }

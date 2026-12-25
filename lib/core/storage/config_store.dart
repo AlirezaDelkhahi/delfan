@@ -120,6 +120,10 @@ class FileConfigStore implements ConfigStoreInterface {
         subtitleSize = 'medium';
       }
 
+      final excludeAsianAndAnime = raw['exclude_asian_and_anime'] is bool
+          ? raw['exclude_asian_and_anime'] as bool
+          : true;
+
       final config = DelfanConfig(
         androidId: androidId,
         userName: (raw['user_name'] ?? '').toString(),
@@ -134,6 +138,7 @@ class FileConfigStore implements ConfigStoreInterface {
         subtitleSize: subtitleSize,
         dismissedUpdateVersion:
             (raw['dismissed_update_version'] ?? '').toString().trim(),
+        excludeAsianAndAnime: excludeAsianAndAnime,
       );
       if (needsSave) {
         save(config);

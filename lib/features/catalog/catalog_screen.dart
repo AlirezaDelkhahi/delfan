@@ -129,10 +129,48 @@ class CatalogScreen extends StatelessWidget {
               ? const Center(child: CircularProgressIndicator())
               : items.isEmpty
                   ? Center(
-                      child: Text(
-                        strings.noResults,
-                        style: const TextStyle(
-                          color: DelfanColors.textSecondary,
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              strings.noResults,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: DelfanColors.textSecondary,
+                              ),
+                            ),
+                            if (!isEnd) ...[
+                              const SizedBox(height: 14),
+                              FilledButton.tonalIcon(
+                                key: ValueKey(
+                                  isMovie
+                                      ? 'movies_load_more_empty_btn'
+                                      : 'series_load_more_empty_btn',
+                                ),
+                                onPressed: isLoading
+                                    ? null
+                                    : () {
+                                        if (isMovie) {
+                                          controller.loadMovies(reset: false);
+                                        } else {
+                                          controller.loadSeries(reset: false);
+                                        }
+                                      },
+                                icon: isLoading
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(Icons.expand_more_rounded),
+                                label: Text(strings.loadMore),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     )

@@ -720,5 +720,91 @@ void main() {
       expect(msg, contains('Invalid redirect location'));
       expect(msg, isNot(contains('user:pass')));
     });
+
+    test('getVitrin parses NewMovieAndSerieYear* and getCollections hits collection_list with rotation', () async {
+      final store = FakeConfigStore(
+        const DelfanConfig(
+          androidId: '0123456789abcdef',
+          baseUrl: 'http://127.0.0.1:8080',
+        ),
+      );
+
+      final client = DelfanClient(
+        configStore: store,
+        envBaseUrl: 'http://127.0.0.1:8080',
+        httpClient: MockClient((request) async {
+          final action = request.url.queryParameters['action'];
+          if (action == 'login') {
+            return _utf8JsonResponse(
+              _bootstrapResponse(q1: 2, q2: 3, txSize: '10'),
+            );
+          }
+          if (action == 'vitrin') {
+            return _utf8JsonResponse(<String, dynamic>{
+              'state_all': 'T',
+              'q1': 4,
+              'q2': 5,
+              'tx_size': '11',
+              'NewMovieAndSerieYearFrom': '2025',
+              'NewMovieAndSerieYear': '2026',
+              'updated_serie': '[]',
+              'NewMovie': '[]',
+              'NewSerie': '[]',
+              'Nostalgy': '[]',
+              'vige': '[]',
+              'Collection': '[]',
+              'genre': '[]',
+              'country': '[]',
+              'casts': '[]',
+              'mazamin': '[]',
+              'ads': '[]',
+              'home_msg': '[]',
+            });
+          }
+          if (action == 'collection_list') {
+            final pageNo = request.url.queryParameters['pageno'];
+            if (pageNo == '1') {
+              expect(request.bodyFields['an'], computeAnHash(4, 5));
+              return _utf8JsonResponse(<String, dynamic>{
+                'state_all': 'T',
+                'q1': 6,
+                'q2': 7,
+                'tx_size': '12',
+                'list': jsonEncode([
+                  {
+                    'id': 'c1',
+                    'title': 'Sci-Fi Classics',
+                    'thumbnail_url': 'https://img.test/c1.jpg',
+                  },
+                ]),
+              });
+            }
+            expect(request.bodyFields['an'], computeAnHash(6, 7));
+            return _utf8JsonResponse(<String, dynamic>{
+              'state_all': 'T',
+              'q1': 8,
+              'q2': 9,
+              'tx_size': '13',
+              'list': '[]',
+            });
+          }
+          throw StateError('Unhandled action: $action');
+        }),
+      );
+
+      final vitrin = await client.getVitrin();
+      expect(vitrin.newMediaYearFrom, '2025');
+      expect(vitrin.newMediaYearTo, '2026');
+
+      final page1 = await client.getCollections(page: 1);
+      expect(page1.items.length, 1);
+      expect(page1.items.first.id, 'c1');
+      expect(page1.items.first.title, 'Sci-Fi Classics');
+      expect(page1.isEnd, isFalse);
+
+      final page2 = await client.getCollections(page: 2);
+      expect(page2.items, isEmpty);
+      expect(page2.isEnd, isTrue);
+    });
   });
 }

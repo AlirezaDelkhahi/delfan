@@ -70,6 +70,10 @@ class StubApi implements DelfanApiInterface {
       const MediaPage(items: [], isEnd: true);
 
   @override
+  Future<CollectionPage> getCollections({int page = 1}) async =>
+      const CollectionPage(items: [], isEnd: true);
+
+  @override
   Future<MediaPage> getCollectionMovies(String collectionId, {int page = 1}) async =>
       const MediaPage(items: [], isEnd: true);
 

@@ -8,6 +8,7 @@ import '../../core/update/app_updater_interface.dart';
 import '../catalog/catalog_screen.dart';
 import '../details/details_screen.dart';
 import '../favorites/favorites_screen.dart';
+import '../home/category_list_screen.dart';
 import '../home/collection_screen.dart';
 import '../home/home_screen.dart';
 import '../player/player_screen.dart';
@@ -46,6 +47,7 @@ class _AppShellState extends State<AppShell> {
         controller.activeDetails != null || controller.isLoadingDetails;
     final showCollection =
         controller.activeCollection != null || controller.isLoadingCollection;
+    final showCategory = controller.activeCategory != null;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -64,6 +66,7 @@ class _AppShellState extends State<AppShell> {
                 strings: strings,
                 showDetails: showDetails,
                 showCollection: showCollection,
+                showCategory: showCategory,
                 showPlayer: showPlayer,
               )
             : _buildDesktopShell(
@@ -73,6 +76,7 @@ class _AppShellState extends State<AppShell> {
                 width: width,
                 showDetails: showDetails,
                 showCollection: showCollection,
+                showCategory: showCategory,
                 showPlayer: showPlayer,
               );
 
@@ -80,6 +84,7 @@ class _AppShellState extends State<AppShell> {
             showPlayer ||
             showDetails ||
             showCollection ||
+            showCategory ||
             controller.currentSection != AppSection.home;
 
         Widget content = PopScope<Object?>(
@@ -92,6 +97,8 @@ class _AppShellState extends State<AppShell> {
               controller.closeDetails();
             } else if (showCollection) {
               controller.closeCollection();
+            } else if (showCategory) {
+              controller.closeCategory();
             } else if (controller.currentSection != AppSection.home) {
               controller.selectSection(AppSection.home);
             }
@@ -137,6 +144,7 @@ class _AppShellState extends State<AppShell> {
     required double width,
     required bool showDetails,
     required bool showCollection,
+    required bool showCategory,
     required bool showPlayer,
   }) {
     final navDestinations = <(AppSection, IconData, String)>[
@@ -275,6 +283,7 @@ class _AppShellState extends State<AppShell> {
                 Expanded(
                   child: _buildContentStack(
                     controller,
+                    showCategory: showCategory,
                     showCollection: showCollection,
                     showDetails: showDetails,
                     showPlayer: showPlayer,
@@ -294,15 +303,18 @@ class _AppShellState extends State<AppShell> {
     required AppStrings strings,
     required bool showDetails,
     required bool showCollection,
+    required bool showCategory,
     required bool showPlayer,
   }) {
     final isSettingsTopLevel =
         controller.currentSection == AppSection.settings &&
         !showDetails &&
-        !showCollection;
+        !showCollection &&
+        !showCategory;
     final showBottomNav =
         !showDetails &&
         !showCollection &&
+        !showCategory &&
         controller.currentSection != AppSection.settings;
 
     final primaryDestinations = <(AppSection, IconData, String)>[
@@ -402,6 +414,7 @@ class _AppShellState extends State<AppShell> {
           Expanded(
             child: _buildContentStack(
               controller,
+              showCategory: showCategory,
               showCollection: showCollection,
               showDetails: showDetails,
               showPlayer: showPlayer,
@@ -696,21 +709,32 @@ class _AppShellState extends State<AppShell> {
 
   Widget _buildContentStack(
     AppStateController controller, {
+    required bool showCategory,
     required bool showCollection,
     required bool showDetails,
     required bool showPlayer,
   }) {
-    // Main viewport preserves underlying scroll state for Collection and Details.
+    // Main viewport preserves underlying scroll state for Category, Collection,
+    // and Details overlays.
     return Stack(
       fit: StackFit.expand,
       children: [
         Offstage(
-          offstage: showCollection || showDetails,
+          offstage: showCategory || showCollection || showDetails,
           child: TickerMode(
-            enabled: !showCollection && !showDetails && !showPlayer,
+            enabled:
+                !showCategory && !showCollection && !showDetails && !showPlayer,
             child: _buildSectionViewport(controller),
           ),
         ),
+        if (showCategory)
+          Offstage(
+            offstage: showCollection || showDetails,
+            child: TickerMode(
+              enabled: !showCollection && !showDetails && !showPlayer,
+              child: const CategoryListScreen(),
+            ),
+          ),
         if (showCollection)
           Offstage(
             offstage: showDetails,

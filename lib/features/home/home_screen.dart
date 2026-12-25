@@ -132,6 +132,9 @@ class HomeScreen extends StatelessWidget {
             title: strings.featuredSection,
             items: vitrin.vige,
             isCompact: isCompact,
+            seeAllKey: 'home_see_all_${HomeCategoryKind.featured.name}',
+            onSeeAll: () =>
+                controller.openHomeCategory(HomeCategoryKind.featured),
           ),
           SizedBox(height: sectionGap),
         ],
@@ -140,6 +143,9 @@ class HomeScreen extends StatelessWidget {
             title: strings.updatedSeriesSection,
             items: vitrin.updatedSerie,
             isCompact: isCompact,
+            seeAllKey: 'home_see_all_${HomeCategoryKind.updatedSeries.name}',
+            onSeeAll: () =>
+                controller.openHomeCategory(HomeCategoryKind.updatedSeries),
           ),
           SizedBox(height: sectionGap),
         ],
@@ -148,6 +154,9 @@ class HomeScreen extends StatelessWidget {
             title: strings.newMoviesSection,
             items: vitrin.newMovies,
             isCompact: isCompact,
+            seeAllKey: 'home_see_all_${HomeCategoryKind.newMovies.name}',
+            onSeeAll: () =>
+                controller.openHomeCategory(HomeCategoryKind.newMovies),
           ),
           SizedBox(height: sectionGap),
         ],
@@ -156,6 +165,9 @@ class HomeScreen extends StatelessWidget {
             title: strings.newSeriesSection,
             items: vitrin.newSeries,
             isCompact: isCompact,
+            seeAllKey: 'home_see_all_${HomeCategoryKind.newSeries.name}',
+            onSeeAll: () =>
+                controller.openHomeCategory(HomeCategoryKind.newSeries),
           ),
           SizedBox(height: sectionGap),
         ],
@@ -164,6 +176,9 @@ class HomeScreen extends StatelessWidget {
             title: strings.nostalgySection,
             items: vitrin.nostalgy,
             isCompact: isCompact,
+            seeAllKey: 'home_see_all_${HomeCategoryKind.nostalgia.name}',
+            onSeeAll: () =>
+                controller.openHomeCategory(HomeCategoryKind.nostalgia),
           ),
           SizedBox(height: sectionGap),
         ],
@@ -173,6 +188,9 @@ class HomeScreen extends StatelessWidget {
             collections: vitrin.collections,
             isCompact: isCompact,
             onTapCollection: controller.openCollection,
+            seeAllKey: 'home_see_all_${HomeCategoryKind.collections.name}',
+            onSeeAll: () =>
+                controller.openHomeCategory(HomeCategoryKind.collections),
           ),
           SizedBox(height: sectionGap),
         ],
@@ -605,16 +623,79 @@ class _ContinueWatchingShelf extends StatelessWidget {
   }
 }
 
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({
+    required this.title,
+    required this.seeAllLabel,
+    required this.seeAllKey,
+    required this.onSeeAll,
+  });
+
+  final String title;
+  final String seeAllLabel;
+  final String seeAllKey;
+  final VoidCallback onSeeAll;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: DelfanColors.textPrimary,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        TextButton(
+          key: ValueKey(seeAllKey),
+          style: TextButton.styleFrom(
+            foregroundColor: DelfanColors.accentAmber,
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          onPressed: onSeeAll,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                seeAllLabel,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(width: 2),
+              const Icon(Icons.chevron_right_rounded, size: 16),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _MediaCarouselSection extends StatelessWidget {
   const _MediaCarouselSection({
     required this.title,
     required this.items,
     required this.isCompact,
+    required this.seeAllKey,
+    required this.onSeeAll,
   });
 
   final String title;
   final List<MediaItem> items;
   final bool isCompact;
+  final String seeAllKey;
+  final VoidCallback onSeeAll;
 
   @override
   Widget build(BuildContext context) {
@@ -622,13 +703,11 @@ class _MediaCarouselSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            color: DelfanColors.textPrimary,
-          ),
+        _SectionHeader(
+          title: title,
+          seeAllLabel: controller.strings.seeAll,
+          seeAllKey: seeAllKey,
+          onSeeAll: onSeeAll,
         ),
         const SizedBox(height: 12),
         SizedBox(
@@ -664,25 +743,28 @@ class _CollectionsSection extends StatelessWidget {
     required this.collections,
     required this.isCompact,
     required this.onTapCollection,
+    required this.seeAllKey,
+    required this.onSeeAll,
   });
 
   final String title;
   final List<CollectionItem> collections;
   final bool isCompact;
   final void Function(CollectionItem) onTapCollection;
+  final String seeAllKey;
+  final VoidCallback onSeeAll;
 
   @override
   Widget build(BuildContext context) {
+    final strings = context.read<AppStateController>().strings;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            color: DelfanColors.textPrimary,
-          ),
+        _SectionHeader(
+          title: title,
+          seeAllLabel: strings.seeAll,
+          seeAllKey: seeAllKey,
+          onSeeAll: onSeeAll,
         ),
         const SizedBox(height: 12),
         SizedBox(

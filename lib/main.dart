@@ -5,11 +5,13 @@ import 'package:media_kit/media_kit.dart';
 import 'package:provider/provider.dart';
 
 import 'app.dart';
+import 'core/api/content_exclusion_service.dart';
 import 'core/api/delfan_client.dart';
 import 'core/api/delfan_exceptions.dart';
 import 'core/player/external_player_launcher.dart';
 import 'core/player/stream_url_resolver.dart';
 import 'core/storage/config_store.dart';
+import 'core/storage/content_exclusion_store.dart';
 import 'core/storage/history_store.dart';
 import 'core/storage/library_store.dart';
 import 'core/storage/storage_paths.dart';
@@ -47,7 +49,14 @@ Future<void> main() async {
 
   final historyStore = FileHistoryStore(filePath: paths.historyPath);
   final libraryStore = FileLibraryStore(filePath: paths.libraryPath);
+  final exclusionStore = FileContentExclusionStore(
+    filePath: paths.excludedIdsPath,
+  );
   final apiClient = DelfanClient(configStore: configStore);
+  final exclusionService = ApiContentExclusionService(
+    api: apiClient,
+    store: exclusionStore,
+  );
   final externalPlayer = ExternalPlayerLauncher(
     subtitleTempRoot: subtitleCacheDir,
   );
@@ -61,6 +70,7 @@ Future<void> main() async {
     configStore: configStore,
     historyStore: historyStore,
     libraryStore: libraryStore,
+    contentExclusionService: exclusionService,
     externalPlayer: externalPlayer,
     updateChecker: updateChecker,
     appUpdater: appUpdater,

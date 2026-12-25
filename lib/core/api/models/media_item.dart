@@ -120,6 +120,16 @@ class TopicItem {
   }
 }
 
+class CollectionPage {
+  const CollectionPage({
+    required this.items,
+    required this.isEnd,
+  });
+
+  final List<CollectionItem> items;
+  final bool isEnd;
+}
+
 class MediaPage {
   const MediaPage({
     required this.items,

@@ -25,6 +25,7 @@ abstract interface class DelfanApiInterface {
   });
   Future<FilterOptionsData> getFilterOptions();
   Future<MediaPage> search(SearchQuery query);
+  Future<CollectionPage> getCollections({int page = 1});
   Future<MediaPage> getCollectionMovies(String collectionId, {int page = 1});
   Future<VideoDetails> getDetails(String videoId);
   Future<List<MediaItem>> getFavorites({int page = 1});
