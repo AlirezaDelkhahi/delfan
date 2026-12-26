@@ -169,7 +169,7 @@ void main() {
       );
     });
 
-    test('clamps base length to 80 chars and falls back to delfan_video', () {
+    test('clamps base length to 80 chars and falls back to fanoos_video', () {
       final longName = sanitizeDownloadFilename('a' * 120, streamUrl: 'https://cdn.test/x.mp4');
       expect(longName, '${'a' * 80}.mp4');
 
@@ -179,8 +179,8 @@ void main() {
       );
       expect(edgeClamped, '${'a' * 79}.mp4');
 
-      expect(sanitizeDownloadFilename('...___ <>:"\$;`\''), 'delfan_video.mp4');
-      expect(sanitizeDownloadFilename('   '), 'delfan_video.mp4');
+      expect(sanitizeDownloadFilename('...___ <>:"\$;`\''), 'fanoos_video.mp4');
+      expect(sanitizeDownloadFilename('   '), 'fanoos_video.mp4');
     });
   });
 

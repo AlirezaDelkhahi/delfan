@@ -14,7 +14,7 @@ class MainActivity : FlutterActivity() {
         private const val EXTERNAL_PLAYER_CHANNEL = "com.delfan/external_player"
         private const val VLC_PACKAGE = "org.videolan.vlc"
         private const val REPO_OWNER = "alirezadelkhahi"
-        private const val REPO_NAME = "delfan"
+        private const val REPO_NAME = "fanoos"
         private val UNSAFE_URL_CHARS = Regex("[\\x00-\\x20\\x7f\"\\\\]")
         private val ENCODED_TRAVERSAL = Regex("%(?:2e|2f|5c)", RegexOption.IGNORE_CASE)
     }

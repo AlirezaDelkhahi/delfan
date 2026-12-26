@@ -1,9 +1,9 @@
 const String appVersionName = String.fromEnvironment(
-  'DELFAN_APP_VERSION',
-  defaultValue: '1.1.0',
+  'FANOOS_APP_VERSION',
+  defaultValue: '1.2.0',
 );
 
-const String githubRepoSlug = 'AlirezaDelkhahi/delfan';
+const String githubRepoSlug = 'AlirezaDelkhahi/fanoos';
 
 /// Compares two semantic version strings (e.g. "v1.0.5" vs "1.0.4+2").
 /// Returns > 0 if [a] > [b], < 0 if [a] < [b], and 0 if equal.

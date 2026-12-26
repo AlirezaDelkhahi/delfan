@@ -166,7 +166,7 @@ class GitHubUpdateChecker implements UpdateCheckerInterface {
             apiUrl,
             headers: <String, String>{
               'Accept': 'application/vnd.github+json',
-              'User-Agent': 'Delfan/$currentVersion',
+              'User-Agent': 'Fanoos/$currentVersion',
             },
           )
           .timeout(timeout);

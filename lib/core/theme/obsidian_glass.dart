@@ -107,21 +107,30 @@ class ObsidianGlassPill extends StatelessWidget {
         color: color,
         borderRadius: radius,
         border: Border.all(color: borderColor),
-        boxShadow: boxShadow,
       ),
       child: interactive,
     );
 
-    if (blurSigma <= 0) {
-      return ClipRRect(borderRadius: radius, child: content);
+    final clipped = blurSigma <= 0
+        ? ClipRRect(borderRadius: radius, child: content)
+        : ClipRRect(
+            borderRadius: radius,
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+              child: content,
+            ),
+          );
+
+    if (boxShadow == null || boxShadow!.isEmpty) {
+      return clipped;
     }
 
-    return ClipRRect(
-      borderRadius: radius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-        child: content,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: boxShadow,
       ),
+      child: clipped,
     );
   }
 }

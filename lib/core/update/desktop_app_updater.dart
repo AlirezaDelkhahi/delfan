@@ -205,13 +205,28 @@ while [ "$i" -lt 30 ]; do
   i=$((i + 1))
 done
 
-if [ ! -f "$PAYLOAD_DIR/delfan-linux" ] || [ ! -f "$PAYLOAD_DIR/usr/bin/delfan_linux" ]; then
+if [ -f "$PAYLOAD_DIR/fanoos" ] && [ -f "$PAYLOAD_DIR/usr/bin/fanoos" ]; then
+  NEW_LAUNCHER="fanoos"
+  NEW_BIN="fanoos"
+elif [ -f "$PAYLOAD_DIR/delfan-linux" ] && [ -f "$PAYLOAD_DIR/usr/bin/delfan_linux" ]; then
+  NEW_LAUNCHER="delfan-linux"
+  NEW_BIN="delfan_linux"
+else
   rm -rf "$TEMP_DIR"
   exit 1
 fi
 
+OLD_LAUNCHER=""
+if [ -f "$INSTALL_ROOT/$NEW_LAUNCHER" ]; then
+  OLD_LAUNCHER="$NEW_LAUNCHER"
+elif [ -f "$INSTALL_ROOT/fanoos" ]; then
+  OLD_LAUNCHER="fanoos"
+elif [ -f "$INSTALL_ROOT/delfan-linux" ]; then
+  OLD_LAUNCHER="delfan-linux"
+fi
+
 USR_BAK="$INSTALL_ROOT/usr.bak"
-LAUNCHER_BAK="$INSTALL_ROOT/delfan-linux.bak"
+LAUNCHER_BAK="$INSTALL_ROOT/.fanoos-launcher.bak"
 rm -rf "$USR_BAK" "$LAUNCHER_BAK"
 
 rollback() {
@@ -219,18 +234,21 @@ rollback() {
     rm -rf "$INSTALL_ROOT/usr"
     mv "$USR_BAK" "$INSTALL_ROOT/usr" || true
   fi
-  if [ -f "$LAUNCHER_BAK" ]; then
-    rm -f "$INSTALL_ROOT/delfan-linux"
-    mv "$LAUNCHER_BAK" "$INSTALL_ROOT/delfan-linux" || true
+  if [ -n "$OLD_LAUNCHER" ] && [ -f "$LAUNCHER_BAK" ]; then
+    rm -f "$INSTALL_ROOT/$NEW_LAUNCHER" "$INSTALL_ROOT/$OLD_LAUNCHER"
+    mv "$LAUNCHER_BAK" "$INSTALL_ROOT/$OLD_LAUNCHER" || true
   fi
   rm -rf "$TEMP_DIR"
 }
 
 if [ -d "$INSTALL_ROOT/usr" ]; then
-  mv "$INSTALL_ROOT/usr" "$USR_BAK"
+  if ! mv "$INSTALL_ROOT/usr" "$USR_BAK"; then
+    rm -rf "$TEMP_DIR"
+    exit 1
+  fi
 fi
-if [ -f "$INSTALL_ROOT/delfan-linux" ]; then
-  if ! mv "$INSTALL_ROOT/delfan-linux" "$LAUNCHER_BAK"; then
+if [ -n "$OLD_LAUNCHER" ] && [ -f "$INSTALL_ROOT/$OLD_LAUNCHER" ]; then
+  if ! mv "$INSTALL_ROOT/$OLD_LAUNCHER" "$LAUNCHER_BAK"; then
     rollback
     exit 1
   fi
@@ -240,15 +258,15 @@ if ! mv "$PAYLOAD_DIR/usr" "$INSTALL_ROOT/usr"; then
   rollback
   exit 1
 fi
-if ! mv "$PAYLOAD_DIR/delfan-linux" "$INSTALL_ROOT/delfan-linux"; then
+if ! mv "$PAYLOAD_DIR/$NEW_LAUNCHER" "$INSTALL_ROOT/$NEW_LAUNCHER"; then
   rollback
   exit 1
 fi
 
-chmod 0755 "$INSTALL_ROOT/delfan-linux" "$INSTALL_ROOT/usr/bin/delfan_linux" || true
+chmod 0755 "$INSTALL_ROOT/$NEW_LAUNCHER" "$INSTALL_ROOT/usr/bin/$NEW_BIN" || true
 rm -rf "$USR_BAK" "$LAUNCHER_BAK" "$TEMP_DIR"
 
-"$INSTALL_ROOT/delfan-linux" >/dev/null 2>&1 &
+"$INSTALL_ROOT/$NEW_LAUNCHER" >/dev/null 2>&1 &
 ''';
 }
 
@@ -311,25 +329,38 @@ try {
 }
 
 $payloadDir = $null
-if ((Test-Path -LiteralPath (Join-Path $stageDir $ExeName)) -and
-    (Test-Path -LiteralPath (Join-Path $stageDir 'flutter_windows.dll'))) {
-  $payloadDir = $stageDir
-} else {
+$launchExeName = $ExeName
+$candidateNames = @($ExeName, 'fanoos.exe', 'delfan.exe') | Select-Object -Unique
+foreach ($cand in $candidateNames) {
+  if ((Test-Path -LiteralPath (Join-Path $stageDir $cand)) -and
+      (Test-Path -LiteralPath (Join-Path $stageDir 'flutter_windows.dll'))) {
+    $payloadDir = $stageDir
+    $launchExeName = $cand
+    break
+  }
+}
+if (-not $payloadDir) {
   $dirs = Get-ChildItem -LiteralPath $stageDir -Directory -Recurse
   foreach ($d in $dirs) {
-    if ((Test-Path -LiteralPath (Join-Path $d.FullName $ExeName)) -and
-        (Test-Path -LiteralPath (Join-Path $d.FullName 'flutter_windows.dll'))) {
-      $payloadDir = $d.FullName
+    foreach ($cand in $candidateNames) {
+      if ((Test-Path -LiteralPath (Join-Path $d.FullName $cand)) -and
+          (Test-Path -LiteralPath (Join-Path $d.FullName 'flutter_windows.dll'))) {
+        $payloadDir = $d.FullName
+        $launchExeName = $cand
+        break
+      }
+    }
+    if ($payloadDir) {
       break
     }
   }
 }
 
 if (-not $payloadDir) {
-  throw "Extracted archive does not contain $ExeName and flutter_windows.dll."
+  throw "Extracted archive does not contain $ExeName (or fanoos.exe) and flutter_windows.dll."
 }
 
-$backupDir = Join-Path $InstallDir '.delfan-update-backup'
+$backupDir = Join-Path $InstallDir '.fanoos-update-backup'
 if (Test-Path -LiteralPath $backupDir) {
   Remove-Item -LiteralPath $backupDir -Recurse -Force
 }
@@ -345,6 +376,14 @@ try {
       $bakItem = Join-Path $backupDir $item.Name
       Move-Item -LiteralPath $destItem -Destination $bakItem -Force
       $backedUpNames.Add($item.Name)
+    }
+  }
+  if (($launchExeName -ne $ExeName) -and ($ExeName -ieq 'delfan.exe')) {
+    $legacyExe = Join-Path $InstallDir $ExeName
+    if (Test-Path -LiteralPath $legacyExe) {
+      $bakLegacy = Join-Path $backupDir $ExeName
+      Move-Item -LiteralPath $legacyExe -Destination $bakLegacy -Force
+      $backedUpNames.Add($ExeName)
     }
   }
   foreach ($item in $payloadItems) {
@@ -379,7 +418,7 @@ if (Test-Path -LiteralPath $backupDir) {
   Remove-Item -LiteralPath $backupDir -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-$exePath = Join-Path $InstallDir $ExeName
+$exePath = Join-Path $InstallDir $launchExeName
 Start-Process -FilePath $exePath -WorkingDirectory $InstallDir
 ''';
 }
@@ -421,6 +460,8 @@ void _defaultExitApp(int exitCode) {
   exit(exitCode);
 }
 
+bool _defaultFileExists(String path) => File(path).existsSync();
+
 class DesktopAppUpdater implements AppUpdaterInterface {
   DesktopAppUpdater({
     required this.installTarget,
@@ -431,6 +472,7 @@ class DesktopAppUpdater implements AppUpdaterInterface {
     UpdateDetachedProcessStarter? detachedProcessStarter,
     ExecutableResolver? executableResolver,
     AppExitCallback? exitApp,
+    bool Function(String path)? fileExists,
     int? currentPid,
     Map<String, String>? environment,
     this.maxAssetBytes = 250 * 1024 * 1024,
@@ -445,6 +487,7 @@ class DesktopAppUpdater implements AppUpdaterInterface {
            detachedProcessStarter ?? _defaultDetachedProcessStarter,
        _executableResolver = executableResolver ?? defaultResolveExecutable,
        _exitApp = exitApp ?? _defaultExitApp,
+       _fileExists = fileExists ?? _defaultFileExists,
        _currentPid = currentPid ?? pid,
        _environment = environment ?? Platform.environment;
 
@@ -456,6 +499,7 @@ class DesktopAppUpdater implements AppUpdaterInterface {
   final UpdateDetachedProcessStarter _detachedProcessStarter;
   final ExecutableResolver _executableResolver;
   final AppExitCallback _exitApp;
+  final bool Function(String path) _fileExists;
   final int _currentPid;
   final Map<String, String> _environment;
   final int maxAssetBytes;
@@ -524,7 +568,7 @@ class DesktopAppUpdater implements AppUpdaterInterface {
       }
       final request = http.Request('GET', currentUri)
         ..followRedirects = false
-        ..headers['User-Agent'] = 'Delfan/$appVersionName';
+        ..headers['User-Agent'] = 'Fanoos/$appVersionName';
       final response = await _http.send(request).timeout(requestTimeout);
       final status = response.statusCode;
       if (status >= 300 && status < 400) {
@@ -870,7 +914,7 @@ class DesktopAppUpdater implements AppUpdaterInterface {
     final partFile = File(
       p.join(
         installDir,
-        '.delfan-update-$_currentPid-${_randomSuffix()}.AppImage.part',
+        '.fanoos-update-$_currentPid-${_randomSuffix()}.AppImage.part',
       ),
     );
     var renamed = false;
@@ -927,7 +971,7 @@ class DesktopAppUpdater implements AppUpdaterInterface {
     required void Function(UpdateInstallProgress progress) onProgress,
     required UpdateCancellationToken cancelToken,
   }) async {
-    final tempDir = _createTempDir('delfan-tar-update');
+    final tempDir = _createTempDir('fanoos-tar-update');
     var handedOff = false;
     try {
       final dirChmod = await _processRunner(
@@ -1003,7 +1047,7 @@ class DesktopAppUpdater implements AppUpdaterInterface {
       final payloadDir = _findLinuxPayloadDir(stageDir);
       if (payloadDir == null) {
         throw const DelfanException(
-          'Extracted update archive is missing delfan-linux or usr/bin/delfan_linux.',
+          'Extracted update archive is missing fanoos or usr/bin/fanoos.',
         );
       }
 
@@ -1043,9 +1087,9 @@ class DesktopAppUpdater implements AppUpdaterInterface {
 
   Directory? _findLinuxPayloadDir(Directory stageDir) {
     final stageResolved = stageDir.resolveSymbolicLinksSync();
-    bool isValidCandidate(Directory dir) {
-      final launcher = File(p.join(dir.path, 'delfan-linux'));
-      final binary = File(p.join(dir.path, 'usr', 'bin', 'delfan_linux'));
+    bool isValidPair(Directory dir, String launcherName, String binName) {
+      final launcher = File(p.join(dir.path, launcherName));
+      final binary = File(p.join(dir.path, 'usr', 'bin', binName));
       if (!launcher.existsSync() || !binary.existsSync()) {
         return false;
       }
@@ -1063,6 +1107,10 @@ class DesktopAppUpdater implements AppUpdaterInterface {
       return launcherResolved.startsWith(prefix) &&
           binaryResolved.startsWith(prefix);
     }
+
+    bool isValidCandidate(Directory dir) =>
+        isValidPair(dir, 'fanoos', 'fanoos') ||
+        isValidPair(dir, 'delfan-linux', 'delfan_linux');
 
     if (isValidCandidate(stageDir)) {
       return stageDir;
@@ -1082,7 +1130,7 @@ class DesktopAppUpdater implements AppUpdaterInterface {
     required void Function(UpdateInstallProgress progress) onProgress,
     required UpdateCancellationToken cancelToken,
   }) async {
-    final tempDir = _createTempDir('delfan-deb-update');
+    final tempDir = _createTempDir('fanoos-deb-update');
     var keepTempDir = false;
     try {
       final dirChmod = await _processRunner(
@@ -1149,9 +1197,11 @@ class DesktopAppUpdater implements AppUpdaterInterface {
         _safeDeleteDir(tempDir);
         keepTempDir = true;
         final cleanEnv = buildCleanRelaunchEnvironment(_environment);
-        final relaunchPath = installTarget.executableName.isNotEmpty
-            ? installTarget.executableName
-            : '/usr/bin/delfan-linux';
+        final relaunchPath = _fileExists('/usr/bin/fanoos')
+            ? '/usr/bin/fanoos'
+            : (installTarget.executableName.isNotEmpty
+                ? installTarget.executableName
+                : '/usr/bin/fanoos');
         await _detachedProcessStarter(
           relaunchPath,
           const <String>[],
@@ -1213,7 +1263,7 @@ class DesktopAppUpdater implements AppUpdaterInterface {
     required void Function(UpdateInstallProgress progress) onProgress,
     required UpdateCancellationToken cancelToken,
   }) async {
-    final tempDir = _createTempDir('delfan-win-update');
+    final tempDir = _createTempDir('fanoos-win-update');
     var handedOff = false;
     try {
       final zipFile = File(p.join(tempDir.path, 'update.zip'));

@@ -41,7 +41,7 @@ bool _defaultIsDirWritable(String dirPath) {
   }
   final probePath = p.join(
     dirPath,
-    '.delfan-write-probe-$pid-${DateTime.now().microsecondsSinceEpoch}',
+    '.fanoos-write-probe-$pid-${DateTime.now().microsecondsSinceEpoch}',
   );
   final probe = File(probePath);
   try {
@@ -60,11 +60,11 @@ bool _defaultIsDirWritable(String dirPath) {
   }
 }
 
-bool _defaultIsDebPackageInstalled() {
+bool _defaultIsDebPackageInstalled([String packageName = 'fanoos']) {
   try {
     final result = Process.runSync(
       'dpkg-query',
-      const <String>['-W', r'-f=${Status}', 'delfan-linux'],
+      <String>['-W', r'-f=${Status}', packageName],
       runInShell: false,
     );
     if (result.exitCode != 0) {
@@ -96,7 +96,10 @@ DesktopInstallTarget detectDesktopInstallTarget({
   final checkFile = fileExists ?? _defaultFileExists;
   final checkDir = dirExists ?? _defaultDirExists;
   final checkWritable = isDirWritable ?? _defaultIsDirWritable;
-  final checkDeb = isDebPackageInstalled ?? _defaultIsDebPackageInstalled;
+  final checkDeb = isDebPackageInstalled ??
+      (() =>
+          _defaultIsDebPackageInstalled('fanoos') ||
+          _defaultIsDebPackageInstalled('delfan-linux'));
   final resolveExec = isExecutableAvailable ?? defaultResolveExecutable;
 
   if (os == 'linux') {
@@ -111,10 +114,14 @@ DesktopInstallTarget detectDesktopInstallTarget({
       }
     }
 
-    var candidateRoot = (env['DELFAN_APPDIR'] ?? '').trim();
+    var candidateRoot = (env['FANOOS_APPDIR'] ?? '').trim();
+    if (candidateRoot.isEmpty) {
+      candidateRoot = (env['DELFAN_APPDIR'] ?? '').trim();
+    }
     if (candidateRoot.isEmpty && exe.isNotEmpty) {
       final normalizedExe = p.posix.normalize(exe);
-      if (normalizedExe.endsWith('/usr/bin/delfan_linux')) {
+      if (normalizedExe.endsWith('/usr/bin/fanoos') ||
+          normalizedExe.endsWith('/usr/bin/delfan_linux')) {
         candidateRoot = p.posix.dirname(
           p.posix.dirname(p.posix.dirname(normalizedExe)),
         );
@@ -123,31 +130,32 @@ DesktopInstallTarget detectDesktopInstallTarget({
 
     if (candidateRoot.isNotEmpty) {
       final normalizedRoot = p.posix.normalize(candidateRoot);
-      final launcherPath = p.posix.join(normalizedRoot, 'delfan-linux');
-      final binaryPath = p.posix.join(
-        normalizedRoot,
-        'usr',
-        'bin',
-        'delfan_linux',
-      );
-      if (checkFile(launcherPath) && checkFile(binaryPath)) {
+      final hasFanoos = checkFile(p.posix.join(normalizedRoot, 'fanoos')) &&
+          checkFile(p.posix.join(normalizedRoot, 'usr', 'bin', 'fanoos'));
+      final hasLegacy =
+          checkFile(p.posix.join(normalizedRoot, 'delfan-linux')) &&
+          checkFile(p.posix.join(normalizedRoot, 'usr', 'bin', 'delfan_linux'));
+      if (hasFanoos || hasLegacy) {
+        final exeName = hasFanoos ? 'fanoos' : 'delfan-linux';
         if (checkWritable(normalizedRoot)) {
           return DesktopInstallTarget(
             kind: DesktopInstallKind.linuxPortableTarball,
             installPath: normalizedRoot,
-            executableName: 'delfan-linux',
+            executableName: exeName,
           );
         }
-        if (normalizedRoot == '/opt/delfan-linux' && checkDeb()) {
+        if ((normalizedRoot == '/opt/fanoos' ||
+                normalizedRoot == '/opt/delfan-linux') &&
+            checkDeb()) {
           final canInstallDeb =
               (resolveExec('pkexec') != null &&
                   resolveExec('apt-get') != null) ||
               resolveExec('xdg-open') != null;
           if (canInstallDeb) {
-            return const DesktopInstallTarget(
+            return DesktopInstallTarget(
               kind: DesktopInstallKind.linuxDebPackage,
-              installPath: '/opt/delfan-linux',
-              executableName: '/usr/bin/delfan-linux',
+              installPath: normalizedRoot,
+              executableName: '/usr/bin/$exeName',
             );
           }
         }

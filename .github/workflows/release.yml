@@ -83,7 +83,7 @@ jobs:
           flutter test --reporter expanded
 
       - name: Build Linux release bundle
-        run: flutter build linux --release --dart-define=DELFAN_APP_VERSION="${VERSION}"
+        run: flutter build linux --release --dart-define=FANOOS_APP_VERSION="${VERSION}"
 
       - name: Package AppImage, .deb, and portable tarball
         run: |
@@ -112,7 +112,7 @@ jobs:
           version = sys.argv[1]
           repo = sys.argv[2]
           assets = pathlib.Path("linux-release-assets")
-          tarball_path = assets / f"delfan-linux-{version}-linux-x64.tar.gz"
+          tarball_path = assets / f"fanoos-{version}-linux-x64.tar.gz"
           tarball_sum = hashlib.sha256(tarball_path.read_bytes()).hexdigest()
           arch_pkgver = re.sub(r"[-~+]", ".", version)
           pkgbuild = pathlib.Path("packaging/PKGBUILD").read_text(encoding="utf-8")
@@ -282,14 +282,14 @@ jobs:
 
           mkdir -p android-release-assets
           flutter pub get
-          run_with_retry flutter build apk --release --split-per-abi --build-name="${VERSION}" --build-number="${BUILD_NUMBER}" --dart-define=DELFAN_APP_VERSION="${VERSION}"
+          run_with_retry flutter build apk --release --split-per-abi --build-name="${VERSION}" --build-number="${BUILD_NUMBER}" --dart-define=FANOOS_APP_VERSION="${VERSION}"
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \
-            "android-release-assets/delfan-${VERSION}-android-arm64-v8a.apk"
+            "android-release-assets/fanoos-${VERSION}-android-arm64-v8a.apk"
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk \
-            "android-release-assets/delfan-${VERSION}-android-armeabi-v7a.apk"
-          run_with_retry flutter build apk --release --build-name="${VERSION}" --build-number="${BUILD_NUMBER}" --dart-define=DELFAN_APP_VERSION="${VERSION}"
+            "android-release-assets/fanoos-${VERSION}-android-armeabi-v7a.apk"
+          run_with_retry flutter build apk --release --build-name="${VERSION}" --build-number="${BUILD_NUMBER}" --dart-define=FANOOS_APP_VERSION="${VERSION}"
           cp build/app/outputs/flutter-apk/app-release.apk \
-            "android-release-assets/delfan-${VERSION}-android-universal.apk"
+            "android-release-assets/fanoos-${VERSION}-android-universal.apk"
 
       - name: Clean up temporary Android signing files
         if: always()
@@ -349,7 +349,7 @@ jobs:
 
           $built = $false
           for ($attempt = 1; $attempt -le 2; $attempt++) {
-            flutter build windows --release --build-name="$env:VERSION" --build-number="$env:BUILD_NUMBER" --dart-define=DELFAN_APP_VERSION="$env:VERSION"
+            flutter build windows --release --build-name="$env:VERSION" --build-number="$env:BUILD_NUMBER" --dart-define=FANOOS_APP_VERSION="$env:VERSION"
             if ($LASTEXITCODE -eq 0) {
               $built = $true
               break
@@ -366,14 +366,14 @@ jobs:
           }
 
           $releaseDir = "build\windows\x64\runner\Release"
-          if (-not (Test-Path "$releaseDir\delfan.exe")) {
-            throw "Expected executable missing: $releaseDir\delfan.exe"
+          if (-not (Test-Path "$releaseDir\fanoos.exe")) {
+            throw "Expected executable missing: $releaseDir\fanoos.exe"
           }
           if (-not (Test-Path "$releaseDir\libmpv-2.dll")) {
             throw "Expected libmpv runtime missing: $releaseDir\libmpv-2.dll"
           }
 
-          $packageName = "delfan-$env:VERSION-windows-x64"
+          $packageName = "fanoos-$env:VERSION-windows-x64"
           $stageDir = "staging\$packageName"
           $outDir = "windows-release-assets"
           Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "staging", $outDir
@@ -421,13 +421,13 @@ jobs:
           version = sys.argv[1]
           assets = pathlib.Path("release-assets")
           expected = [
-              "Delfan-Linux-x86_64.AppImage",
-              f"delfan-linux_{version}_amd64.deb",
-              f"delfan-linux-{version}-linux-x64.tar.gz",
-              f"delfan-{version}-windows-x64.zip",
-              f"delfan-{version}-android-arm64-v8a.apk",
-              f"delfan-{version}-android-armeabi-v7a.apk",
-              f"delfan-{version}-android-universal.apk",
+              "Fanoos-Linux-x86_64.AppImage",
+              f"fanoos_{version}_amd64.deb",
+              f"fanoos-{version}-linux-x64.tar.gz",
+              f"fanoos-{version}-windows-x64.zip",
+              f"fanoos-{version}-android-arm64-v8a.apk",
+              f"fanoos-{version}-android-armeabi-v7a.apk",
+              f"fanoos-{version}-android-universal.apk",
           ]
           missing = [name for name in expected if not (assets / name).is_file()]
           if missing:
@@ -447,7 +447,7 @@ jobs:
       - name: Upload workflow build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: delfan-${{ needs.build-linux.outputs.version }}
+          name: fanoos-${{ needs.build-linux.outputs.version }}
           path: release-assets/*
           if-no-files-found: error
 
@@ -478,15 +478,15 @@ jobs:
           fi
 
           if [[ "${REF_TYPE}" == "tag" && "${REF_NAME}" == v* ]]; then
-            TITLE="Delfan v${VERSION} is ready!"
+            TITLE="Fanoos v${VERSION} is ready!"
             LINK="https://github.com/${REPO}/releases/tag/${REF_NAME}"
           else
-            TITLE="Delfan ${VERSION} build finished!"
+            TITLE="Fanoos ${VERSION} build finished!"
             LINK="https://github.com/${REPO}/actions/runs/${RUN_ID}"
           fi
           CAPTION="$(printf '%s\n%s' "${TITLE}" "${LINK}")"
 
-          APK_PATH="release-assets/delfan-${VERSION}-android-arm64-v8a.apk"
+          APK_PATH="release-assets/fanoos-${VERSION}-android-arm64-v8a.apk"
           MAX_BYTES=51380224
           RESP_FILE="$(mktemp)"
           trap 'rm -f "${RESP_FILE}"' EXIT
@@ -563,7 +563,7 @@ jobs:
           fi
 
           RUN_URL="https://github.com/${REPO}/actions/runs/${RUN_ID}"
-          MSG="$(printf 'Delfan release workflow failed for %s\n- build-linux: %s\n- build-android: %s\n- build-windows: %s\n- publish-release: %s\n%s' \
+          MSG="$(printf 'Fanoos release workflow failed for %s\n- build-linux: %s\n- build-android: %s\n- build-windows: %s\n- publish-release: %s\n%s' \
             "${REF_NAME}" "${LINUX_RESULT}" "${ANDROID_RESULT}" "${WINDOWS_RESULT}" "${PUBLISH_RESULT}" "${RUN_URL}")"
 
           RESP_FILE="$(mktemp)"

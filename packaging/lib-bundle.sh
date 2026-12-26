@@ -12,7 +12,7 @@ delfan_resolve_bundle_dir() {
   local requested_bundle_dir="${2:-}"
 
   if [[ -n "${requested_bundle_dir}" ]]; then
-    if [[ -f "${requested_bundle_dir}/delfan_linux" && -d "${requested_bundle_dir}/lib" && -d "${requested_bundle_dir}/data" ]]; then
+    if [[ -f "${requested_bundle_dir}/fanoos" && -d "${requested_bundle_dir}/lib" && -d "${requested_bundle_dir}/data" ]]; then
       printf '%s\n' "${requested_bundle_dir}"
       return 0
     fi
@@ -21,13 +21,13 @@ delfan_resolve_bundle_dir() {
   fi
 
   local release_bundle="${repo_root}/build/linux/x64/release/bundle"
-  if [[ -f "${release_bundle}/delfan_linux" && -d "${release_bundle}/lib" && -d "${release_bundle}/data" ]]; then
+  if [[ -f "${release_bundle}/fanoos" && -d "${release_bundle}/lib" && -d "${release_bundle}/data" ]]; then
     printf '%s\n' "${release_bundle}"
     return 0
   fi
 
   local dist_bundle="${repo_root}/dist"
-  if [[ -f "${dist_bundle}/delfan_linux" && -d "${dist_bundle}/lib" && -d "${dist_bundle}/data" ]]; then
+  if [[ -f "${dist_bundle}/fanoos" && -d "${dist_bundle}/lib" && -d "${dist_bundle}/data" ]]; then
     printf '%s\n' "${dist_bundle}"
     return 0
   fi
@@ -80,7 +80,7 @@ delfan_bundle_runtime_libs() {
   mkdir -p "${out_lib_dir}"
 
   local -A seen_bins=()
-  local -a queue=("${bin_dir}/delfan_linux")
+  local -a queue=("${bin_dir}/fanoos")
   shopt -s nullglob
   for bundled_so in "${bin_dir}/lib/"*.so*; do
     queue+=("${bundled_so}")
@@ -163,7 +163,7 @@ set -eu
 SELF="$(readlink -f -- "$0")"
 HERE="$(CDPATH= cd -- "$(dirname -- "$SELF")" && pwd)"
 export DELFAN_ORIG_LD_LIBRARY_PATH="${LD_LIBRARY_PATH-__UNSET__}"
-export DELFAN_APPDIR="${HERE}"
+export FANOOS_APPDIR="${HERE}"
 export LC_NUMERIC=C
 for candidate in "${HERE}/usr/lib"/libmpv.so.*; do
   if [ -f "$candidate" ]; then
@@ -172,7 +172,7 @@ for candidate in "${HERE}/usr/lib"/libmpv.so.*; do
   fi
 done
 export LD_LIBRARY_PATH="${HERE}/usr/bin/lib:${HERE}/usr/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
-exec "${HERE}/usr/bin/delfan_linux" "$@"
+exec "${HERE}/usr/bin/fanoos" "$@"
 EOF
   chmod 0755 "${target_script}"
 }

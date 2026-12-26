@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Delfan
+Name=Fanoos
 GenericName=Streaming Media Client
-Comment=Delfan Linux streaming desktop client powered by Flutter and libmpv
-Exec=delfan_linux
-Icon=delfan-linux
+Comment=Fanoos streaming desktop client powered by Flutter and libmpv
+Exec=fanoos
+Icon=fanoos
 Terminal=false
 Categories=AudioVideo;Video;Player;
-StartupWMClass=com.delfan.delfan_linux
+StartupWMClass=com.fanoos.app
 Keywords=video;streaming;movie;series;player;

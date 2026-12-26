@@ -257,6 +257,8 @@ void main() {
         child: const DelfanApp(),
       ),
     );
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
 
     for (final width in const [760.0, 840.0, 900.0, 980.0, 1120.0]) {
       tester.view.physicalSize = Size(width, 760);
@@ -285,8 +287,5 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('mobile_bottom_nav')), findsOneWidget);
     expect(tester.takeException(), isNull);
-
-    tester.view.resetPhysicalSize();
-    tester.view.resetDevicePixelRatio();
   });
 }

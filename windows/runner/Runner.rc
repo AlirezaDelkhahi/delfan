@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.delfan" "\0"
-            VALUE "FileDescription", "Delfan" "\0"
+            VALUE "CompanyName", "Fanoos" "\0"
+            VALUE "FileDescription", "Fanoos" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "delfan" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.delfan. All rights reserved." "\0"
-            VALUE "OriginalFilename", "delfan.exe" "\0"
-            VALUE "ProductName", "Delfan" "\0"
+            VALUE "InternalName", "fanoos" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Fanoos. All rights reserved." "\0"
+            VALUE "OriginalFilename", "fanoos.exe" "\0"
+            VALUE "ProductName", "Fanoos" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

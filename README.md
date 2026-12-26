@@ -1,6 +1,6 @@
-# Delfan
+# Fanoos
 
-Standalone multi-platform streaming client for Delfan (**Linux Desktop + Windows Desktop + Android Phone**), built with **Flutter (`3.38.5`)** and **`media_kit` (`libmpv`)**, with optional **External Player (`VLC`, `mpv`, custom binary)** launching and automated **Linux AppImage/`.deb`/`.tar.gz`**, **Windows x64 portable `.zip`**, and **Android `.apk`** releases.
+Standalone multi-platform streaming client (**Linux Desktop + Windows Desktop + Android Phone**), built with **Flutter (`3.38.5`)** and **`media_kit` (`libmpv`)**, with optional **External Player (`VLC`, `mpv`, custom binary)** launching and automated **Linux AppImage/`.deb`/`.tar.gz`**, **Windows x64 portable `.zip`**, and **Android `.apk`** releases.
 
 ## Features
 
@@ -23,11 +23,11 @@ Standalone multi-platform streaming client for Delfan (**Linux Desktop + Windows
 
 ## Installing on Android Phones
 
-Pre-built Android `.apk` packages are published on [GitHub Releases](https://github.com/AlirezaDelkhahi/delfan-linux/releases). Download the APK matching your phone's CPU architecture:
+Pre-built Android `.apk` packages are published on [GitHub Releases](https://github.com/AlirezaDelkhahi/fanoos/releases). Download the APK matching your phone's CPU architecture:
 
-- **`delfan-<version>-android-arm64-v8a.apk`** — Recommended for most modern Android phones (64-bit ARM).
-- **`delfan-<version>-android-armeabi-v7a.apk`** — For older 32-bit ARM phones.
-- **`delfan-<version>-android-universal.apk`** — Universal APK containing all ABIs if you are unsure which architecture your phone uses.
+- **`fanoos-<version>-android-arm64-v8a.apk`** — Recommended for most modern Android phones (64-bit ARM).
+- **`fanoos-<version>-android-armeabi-v7a.apk`** — For older 32-bit ARM phones.
+- **`fanoos-<version>-android-universal.apk`** — Universal APK containing all ABIs if you are unsure which architecture your phone uses.
 
 After downloading, open the `.apk` file on your phone and allow **Install unknown apps** for your browser or file manager if prompted.
 
@@ -41,33 +41,33 @@ After downloading, open the `.apk` file on your phone and allow **Install unknow
 
 ## Installing on Linux (End Users)
 
-Pre-built x86_64 binaries compiled on **Ubuntu 22.04 LTS (`glibc 2.35`)** are published on [GitHub Releases](https://github.com/AlirezaDelkhahi/delfan-linux/releases) for both Ubuntu/Debian and Arch-based distributions:
+Pre-built x86_64 binaries compiled on **Ubuntu 22.04 LTS (`glibc 2.35`)** are published on [GitHub Releases](https://github.com/AlirezaDelkhahi/fanoos/releases) for both Ubuntu/Debian and Arch-based distributions:
 
 ### Ubuntu / Debian / Linux Mint (`.deb`)
 
 ```bash
-sudo apt install ./delfan-linux_<version>_amd64.deb
+sudo apt install ./fanoos_<version>_amd64.deb
 ```
 
-Using `apt install ./` automatically resolves host GTK/OpenGL libraries, installs a desktop launcher (`Delfan`), and links `/usr/bin/delfan-linux`. *(Optional: install `vlc` or `mpv` to use external player mode.)*
+Using `apt install ./` automatically resolves host GTK/OpenGL libraries, installs a desktop launcher (`Fanoos`), and links `/usr/bin/fanoos`. *(Optional: install `vlc` or `mpv` to use external player mode.)*
 
 ### Arch Linux / Manjaro / EndeavourOS (`PKGBUILD`)
 
 Download `PKGBUILD` from the GitHub Release assets and build/install locally:
 
 ```bash
-mkdir -p delfan-linux-pkg && cd delfan-linux-pkg
-curl -fsSL -O https://github.com/AlirezaDelkhahi/delfan-linux/releases/latest/download/PKGBUILD
+mkdir -p fanoos-pkg && cd fanoos-pkg
+curl -fsSL -O https://github.com/AlirezaDelkhahi/fanoos/releases/latest/download/PKGBUILD
 makepkg -si
 ```
 
-*(If published to the AUR as `delfan-linux-bin`, users can install directly with `yay -S delfan-linux-bin` or `pamac build delfan-linux-bin`.)*
+*(If published to the AUR as `fanoos-bin`, users can install directly with `yay -S fanoos-bin` or `pamac build fanoos-bin`.)*
 
 ### Universal Single-File AppImage (Any Distro)
 
 ```bash
-chmod +x Delfan-Linux-x86_64.AppImage
-./Delfan-Linux-x86_64.AppImage
+chmod +x Fanoos-Linux-x86_64.AppImage
+./Fanoos-Linux-x86_64.AppImage
 ```
 
 > **Ubuntu 22.04 / 24.04 tip:** Ubuntu does not pre-install FUSE 2. Either install `libfuse2t64` (Ubuntu 24.04) / `libfuse2` (Ubuntu 22.04), run with `--appimage-extract-and-run`, or install the native `.deb` package above.
@@ -105,17 +105,17 @@ fvm flutter run -d linux
 
 # Build native Linux release bundle
 fvm flutter build linux --release
-./build/linux/x64/release/bundle/delfan_linux
+./build/linux/x64/release/bundle/fanoos
 
 # Build Android release APKs (when Android SDK is configured)
 fvm flutter build apk --release --split-per-abi
 ```
 
-To test offline or while a VPN is active, run against the local mock Delfan API server:
+To test offline or while a VPN is active, run against the local mock API server:
 
 ```bash
 python3 docker/mock_api/server.py &
-DELFAN_BASE_URL=http://127.0.0.1:8080 ./build/linux/x64/release/bundle/delfan_linux
+DELFAN_BASE_URL=http://127.0.0.1:8080 ./build/linux/x64/release/bundle/fanoos
 ```
 
 ---
@@ -147,9 +147,9 @@ docker compose --profile gui up app
 
 [`.github/workflows/release.yml`](.github/workflows/release.yml) runs parallel Linux (`ubuntu-22.04`), Windows (`windows-latest`), and Android (`ubuntu-24.04`) build jobs and publishes a unified release on every `v*` tag push (or `workflow_dispatch`):
 
-- **Linux Assets:** `Delfan-Linux-x86_64.AppImage`, `delfan-linux_<version>_amd64.deb`, `delfan-linux-<version>-linux-x64.tar.gz`, and checksum-pinned `PKGBUILD`
-- **Windows Asset:** `delfan-<version>-windows-x64.zip` (portable bundle containing `delfan.exe`, `libmpv-2.dll`, and ANGLE runtime DLLs)
-- **Android Assets:** `delfan-<version>-android-arm64-v8a.apk`, `delfan-<version>-android-armeabi-v7a.apk`, and `delfan-<version>-android-universal.apk`
+- **Linux Assets:** `Fanoos-Linux-x86_64.AppImage`, `fanoos_<version>_amd64.deb`, `fanoos-<version>-linux-x64.tar.gz`, and checksum-pinned `PKGBUILD`
+- **Windows Asset:** `fanoos-<version>-windows-x64.zip` (portable bundle containing `fanoos.exe`, `libmpv-2.dll`, and ANGLE runtime DLLs)
+- **Android Assets:** `fanoos-<version>-android-arm64-v8a.apk`, `fanoos-<version>-android-armeabi-v7a.apk`, and `fanoos-<version>-android-universal.apk`
 - **Checksums:** Unified `SHA256SUMS.txt` covering all Linux, Windows, and Android binary release assets
 
 ```bash
@@ -221,9 +221,9 @@ When either secret is unset, the Telegram steps skip cleanly. The Android job al
 │   ├── build-appimage.sh                           # Portable x86_64 AppImage packager
 │   ├── build-deb.sh                                # Ubuntu/Debian amd64 .deb packager
 │   ├── build-tarball.sh                            # Portable Linux x86_64 .tar.gz packager
-│   ├── PKGBUILD                                    # Arch / Manjaro AUR delfan-linux-bin recipe
-│   ├── delfan-linux.svg                            # Vector application icon
-│   └── delfan-linux.desktop                        # FreeDesktop launcher entry
+│   ├── PKGBUILD                                    # Arch / Manjaro AUR fanoos-bin recipe
+│   ├── fanoos.png                                  # 512x512 glowing Play-Prism application icon
+│   └── fanoos.desktop                              # FreeDesktop launcher entry
 ├── docker-compose.yml                              # Multi-service Compose orchestration
 └── PLAN.md                                         # Architecture & protocol implementation specification
 ```

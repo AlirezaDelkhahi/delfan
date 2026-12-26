@@ -72,4 +72,4 @@ RUN chown -R app:app /app
 
 USER app
 
-ENTRYPOINT ["/app/delfan_linux"]
+ENTRYPOINT ["/app/fanoos"]

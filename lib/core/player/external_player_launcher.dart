@@ -182,6 +182,7 @@ Map<String, String> buildExternalPlayerEnvironment(
   env.remove('LIBMPV_LIBRARY_PATH');
   env.remove('DELFAN_ORIG_LD_LIBRARY_PATH');
   final delfanAppDir = (env.remove('DELFAN_APPDIR') ?? '').trim();
+  final fanoosAppDir = (env.remove('FANOOS_APPDIR') ?? '').trim();
 
   if (parentEnv.containsKey('DELFAN_ORIG_LD_LIBRARY_PATH')) {
     final orig = parentEnv['DELFAN_ORIG_LD_LIBRARY_PATH'] ?? '';
@@ -193,7 +194,9 @@ Map<String, String> buildExternalPlayerEnvironment(
     return env;
   }
 
-  final appDir = (parentEnv['APPDIR'] ?? delfanAppDir).trim();
+  final appDir = (parentEnv['APPDIR'] ??
+          (fanoosAppDir.isNotEmpty ? fanoosAppDir : delfanAppDir))
+      .trim();
   if (appDir.isNotEmpty && env.containsKey('LD_LIBRARY_PATH')) {
     final filtered = env['LD_LIBRARY_PATH']!
         .split(':')

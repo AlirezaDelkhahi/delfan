@@ -184,7 +184,7 @@ void main() {
       expect(exported, isNot(contains('/custom/player')));
 
       final parsed = jsonDecode(exported) as Map<String, dynamic>;
-      expect(parsed['app'], 'delfan');
+      expect(parsed['app'], 'fanoos');
       expect(parsed['schema_version'], 1);
       expect(parsed['series_episode_counts'], {'20': 12, '30': 8});
 
@@ -299,6 +299,15 @@ void main() {
         merge: false,
       );
       expect(lib.loadAllSeriesEpisodeCounts(), isEmpty);
+
+      // Verify legacy local filename fallback works when fanoos-backup.json is absent.
+      final legacyFile = File(p.join(tmp.path, DelfanBackupService.legacyBackupFileName))
+        ..writeAsStringSync(legacyJson);
+      expect(legacyFile.existsSync(), isTrue);
+      final readBack = service.readBackupFileIfExists(
+        configFilePath: p.join(tmp.path, 'config.json'),
+      );
+      expect(readBack, contains('"Legacy Movie"'));
     });
 
     test('rejects invalid schema or oversized payloads', () {

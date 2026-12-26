@@ -3,13 +3,13 @@
 # tarball's exact SHA-256 checksum is attached as a release asset alongside
 # SHA256SUMS.txt.
 
-pkgname=delfan-linux-bin
-pkgver=1.0.0
-_pkgver=1.0.0
+pkgname=fanoos-bin
+pkgver=1.2.0
+_pkgver=1.2.0
 pkgrel=1
-pkgdesc="Native Linux desktop streaming client for Delfan powered by Flutter and libmpv"
+pkgdesc="Native Linux desktop streaming client for Fanoos powered by Flutter and libmpv"
 arch=('x86_64')
-url="https://github.com/AlirezaDelkhahi/delfan-linux"
+url="https://github.com/AlirezaDelkhahi/fanoos"
 license=('LicenseRef-custom')
 depends=(
   'gtk3'
@@ -35,30 +35,33 @@ optdepends=(
   'vlc: launch streams in external VLC'
   'mpv: launch streams in external mpv'
 )
-provides=('delfan-linux')
-conflicts=('delfan-linux')
+provides=('fanoos')
+conflicts=('fanoos' 'delfan-linux' 'delfan-linux-bin')
 options=('!strip' '!debug')
-source_x86_64=("${pkgname}-${_pkgver}.tar.gz::${url}/releases/download/v${_pkgver}/delfan-linux-${_pkgver}-linux-x64.tar.gz")
+source_x86_64=("${pkgname}-${_pkgver}.tar.gz::${url}/releases/download/v${_pkgver}/fanoos-${_pkgver}-linux-x64.tar.gz")
 sha256sums_x86_64=('SKIP')
 
 package() {
-  local _src="${srcdir}/delfan-linux-${_pkgver}-linux-x64"
+  local _src="${srcdir}/fanoos-${_pkgver}-linux-x64"
 
-  install -d "${pkgdir}/opt/delfan-linux/usr" "${pkgdir}/usr/bin"
-  cp -dr --no-preserve=ownership "${_src}/delfan-linux" "${pkgdir}/opt/delfan-linux/delfan-linux"
-  cp -dr --no-preserve=ownership "${_src}/usr/bin" "${pkgdir}/opt/delfan-linux/usr/bin"
-  cp -dr --no-preserve=ownership "${_src}/usr/lib" "${pkgdir}/opt/delfan-linux/usr/lib"
-  chmod -R u+rwX,go+rX,go-w "${pkgdir}/opt/delfan-linux"
+  install -d "${pkgdir}/opt/fanoos/usr" "${pkgdir}/usr/bin"
+  cp -dr --no-preserve=ownership "${_src}/fanoos" "${pkgdir}/opt/fanoos/fanoos"
+  cp -dr --no-preserve=ownership "${_src}/usr/bin" "${pkgdir}/opt/fanoos/usr/bin"
+  cp -dr --no-preserve=ownership "${_src}/usr/lib" "${pkgdir}/opt/fanoos/usr/lib"
+  chmod -R u+rwX,go+rX,go-w "${pkgdir}/opt/fanoos"
   chmod 0755 \
-    "${pkgdir}/opt/delfan-linux/delfan-linux" \
-    "${pkgdir}/opt/delfan-linux/usr/bin/delfan_linux"
+    "${pkgdir}/opt/fanoos/fanoos" \
+    "${pkgdir}/opt/fanoos/usr/bin/fanoos"
 
-  ln -s /opt/delfan-linux/delfan-linux "${pkgdir}/usr/bin/delfan-linux"
+  ln -s /opt/fanoos/fanoos "${pkgdir}/usr/bin/fanoos"
 
   install -Dm644 \
-    "${_src}/usr/share/applications/delfan-linux.desktop" \
-    "${pkgdir}/usr/share/applications/delfan-linux.desktop"
+    "${_src}/usr/share/applications/com.fanoos.app.desktop" \
+    "${pkgdir}/usr/share/applications/com.fanoos.app.desktop"
   install -Dm644 \
-    "${_src}/usr/share/icons/hicolor/scalable/apps/delfan-linux.svg" \
-    "${pkgdir}/usr/share/icons/hicolor/scalable/apps/delfan-linux.svg"
+    "${_src}/usr/share/icons/hicolor/512x512/apps/fanoos.png" \
+    "${pkgdir}/usr/share/icons/hicolor/512x512/apps/fanoos.png"
+  install -Dm644 \
+    "${_src}/usr/share/icons/hicolor/512x512/apps/com.fanoos.app.png" \
+    "${pkgdir}/usr/share/icons/hicolor/512x512/apps/com.fanoos.app.png"
 }

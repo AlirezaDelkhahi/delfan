@@ -28,10 +28,12 @@ class BackupImportSummary {
 class DelfanBackupService {
   const DelfanBackupService();
 
-  static const String appIdentifier = 'delfan';
+  static const String appIdentifier = 'fanoos';
+  static const String _legacyAppIdentifier = 'delfan';
   static const int schemaVersion = 1;
   static const int maxImportBytes = 2 * 1024 * 1024;
-  static const String defaultBackupFileName = 'delfan-backup.json';
+  static const String defaultBackupFileName = 'fanoos-backup.json';
+  static const String legacyBackupFileName = 'delfan-backup.json';
 
   static const Set<String> _validLocales = <String>{'fa', 'en'};
   static const Set<String> _validTitleLanguages = <String>{'auto', 'fa', 'en'};
@@ -123,7 +125,8 @@ class DelfanBackupService {
       );
     }
     final map = Map<String, dynamic>.from(decoded);
-    if ((map['app'] ?? '').toString().trim().toLowerCase() != appIdentifier) {
+    final importedApp = (map['app'] ?? '').toString().trim().toLowerCase();
+    if (importedApp != appIdentifier && importedApp != _legacyAppIdentifier) {
       throw const FormatException(
         'Invalid backup file: unrecognized app identifier.',
       );
@@ -265,9 +268,15 @@ class DelfanBackupService {
   }
 
   String? readBackupFileIfExists({required String configFilePath}) {
-    final file = File(backupFilePathForConfig(configFilePath));
+    var file = File(backupFilePathForConfig(configFilePath));
     if (!file.existsSync()) {
-      return null;
+      final legacyFile = File(
+        p.join(p.dirname(configFilePath), legacyBackupFileName),
+      );
+      if (!legacyFile.existsSync()) {
+        return null;
+      }
+      file = legacyFile;
     }
     if (file.lengthSync() > maxImportBytes) {
       throw const FormatException(

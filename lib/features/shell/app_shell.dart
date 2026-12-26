@@ -201,7 +201,7 @@ class _AppShellState extends State<AppShell> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          _buildBrandBadge(size: 24),
+                          _buildBrandBadge(size: 28),
                           const SizedBox(width: 8),
                           Text(
                             strings.appTitle,
@@ -210,6 +210,12 @@ class _AppShellState extends State<AppShell> {
                               fontWeight: FontWeight.w800,
                               letterSpacing: -0.2,
                               color: DelfanColors.textPrimary,
+                              shadows: [
+                                Shadow(
+                                  color: Color(0x4DF59E0B),
+                                  blurRadius: 10,
+                                ),
+                              ],
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -507,7 +513,7 @@ class _AppShellState extends State<AppShell> {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  _buildBrandBadge(size: 22),
+                                  _buildBrandBadge(size: 26),
                                   const SizedBox(width: 7),
                                   Text(
                                     strings.appTitle,
@@ -516,6 +522,12 @@ class _AppShellState extends State<AppShell> {
                                     style: const TextStyle(
                                       fontSize: 14,
                                       fontWeight: FontWeight.w800,
+                                      shadows: [
+                                        Shadow(
+                                          color: Color(0x4DF59E0B),
+                                          blurRadius: 10,
+                                        ),
+                                      ],
                                     ),
                                   ),
                                   const SizedBox(width: 7),
@@ -632,18 +644,42 @@ class _AppShellState extends State<AppShell> {
   }
 
   Widget _buildBrandBadge({required double size}) {
-    return Container(
-      width: size,
-      height: size,
+    final radius = BorderRadius.circular(size * 0.24);
+    return DecoratedBox(
       decoration: BoxDecoration(
-        color: DelfanColors.accentAmber,
-        borderRadius: BorderRadius.circular(size * 0.28),
+        borderRadius: radius,
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x70F59E0B),
+            blurRadius: 12,
+            spreadRadius: 0.5,
+          ),
+          BoxShadow(
+            color: Color(0x3038BDF8),
+            blurRadius: 16,
+          ),
+        ],
       ),
-      alignment: Alignment.center,
-      child: Icon(
-        Icons.play_arrow_rounded,
-        color: Colors.black,
-        size: size * 0.72,
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Image.asset(
+          'assets/branding/fanoos_logo.png',
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          filterQuality: FilterQuality.medium,
+          errorBuilder: (_, _, _) => Container(
+            width: size,
+            height: size,
+            color: DelfanColors.accentAmber,
+            alignment: Alignment.center,
+            child: Icon(
+              Icons.play_arrow_rounded,
+              color: Colors.black,
+              size: size * 0.72,
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -219,9 +219,9 @@ void _assertNoFlutterErrors(WidgetTester tester) {
 
 void main() {
   group('AppStrings & mobile external player gating', () {
-    test('appTitle uses concise Delfan brand in EN and FA', () {
-      expect(const AppStrings('en').appTitle, 'Delfan');
-      expect(const AppStrings('fa').appTitle, 'دلفان');
+    test('appTitle uses concise Fanoos brand in EN and FA', () {
+      expect(const AppStrings('en').appTitle, 'Fanoos');
+      expect(const AppStrings('fa').appTitle, 'فانوس');
     });
 
     test('supportsExternalPlayers=false routes all play calls to built-in player', () async {

@@ -294,6 +294,18 @@ void main() {
         'LD_LIBRARY_PATH': '/tmp/.mount_Delfan/usr/lib:/usr/local/lib',
       });
       expect(filteredAppDir['LD_LIBRARY_PATH'], '/usr/local/lib');
+
+      final fanoosPrecedence = buildExternalPlayerEnvironment(<String, String>{
+        'FANOOS_APPDIR': '/opt/fanoos',
+        'DELFAN_APPDIR': '/opt/delfan-linux',
+        'LD_LIBRARY_PATH': '/opt/fanoos/usr/lib:/opt/delfan-linux/usr/lib:/usr/lib',
+      });
+      expect(fanoosPrecedence.containsKey('FANOOS_APPDIR'), isFalse);
+      expect(fanoosPrecedence.containsKey('DELFAN_APPDIR'), isFalse);
+      expect(
+        fanoosPrecedence['LD_LIBRARY_PATH'],
+        '/opt/delfan-linux/usr/lib:/usr/lib',
+      );
     });
 
     test('Android VLC resolves redirects, caches .srt locally, and rejects mpv/custom', () async {

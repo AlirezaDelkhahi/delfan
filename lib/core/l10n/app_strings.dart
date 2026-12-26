@@ -7,7 +7,7 @@ class AppStrings {
 
   String tr(String en, String fa) => isFa ? fa : en;
 
-  String get appTitle => tr('Delfan', 'دلفان');
+  String get appTitle => tr('Fanoos', 'فانوس');
   String get navHome => tr('Home', 'ویترین');
   String get navMovies => tr('Movies', 'فیلم‌ها');
   String get navSeries => tr('Series', 'سریال‌ها');
@@ -46,7 +46,7 @@ class AppStrings {
   String get retry => tr('Retry', 'تلاش مجدد');
 
   String get continueWatching => tr('Continue Watching', 'ادامه تماشا');
-  String get featuredSection => tr('Featured & Special', 'ویژه دلفان');
+  String get featuredSection => tr('Featured & Special', 'ویژه فانوس');
   String get updatedSeriesSection =>
       tr('Updated Series', 'سریال‌های بروزشده');
   String get newMoviesSection => tr('New Movies', 'جدیدترین فیلم‌ها');
@@ -145,12 +145,12 @@ class AppStrings {
   String get accountSection =>
       tr('Optional VIP Account', 'حساب ویژه (اختیاری)');
   String get accountOptionalHint => tr(
-    'No account is needed to watch free links, like titles, or save your Watchlist. Sign in only if you have a Delfan VIP subscription for locked links or want optional server sync.',
-    'برای تماشای لینک‌های رایگان، پسندیدن عناوین و ذخیره در کتابخانه نیازی به حساب کاربری نیست. فقط در صورت داشتن اشتراک ویژه دلفان یا برای همگام‌سازی اختیاری وارد شوید.',
+    'No account is needed to watch free links, like titles, or save your Watchlist. Sign in only if you have a VIP subscription for locked links or want optional server sync.',
+    'برای تماشای لینک‌های رایگان، پسندیدن عناوین و ذخیره در کتابخانه نیازی به حساب کاربری نیست. فقط در صورت داشتن اشتراک ویژه یا برای همگام‌سازی اختیاری وارد شوید.',
   );
   String get loginDialogHint => tr(
-    'Optional: for existing Delfan VIP accounts only.',
-    'اختیاری: فقط برای کاربران دارای اشتراک ویژه دلفان.',
+    'Optional: for existing VIP accounts only.',
+    'اختیاری: فقط برای کاربران دارای اشتراک ویژه.',
   );
   String get refreshAccount =>
       tr('Refresh Subscription', 'بروزرسانی وضعیت اشتراک');
@@ -220,9 +220,9 @@ class AppStrings {
   String get pasteBackupJson =>
       tr('Paste backup JSON here...', 'متن JSON پشتیبان را اینجا بچسبانید...');
   String get loadBackupFile =>
-      tr('Load delfan-backup.json', 'بارگذاری فایل پشتیبان محلی');
+      tr('Load fanoos-backup.json', 'بارگذاری فایل پشتیبان محلی');
   String get backupFileNotFound =>
-      tr('delfan-backup.json not found.', 'فایل delfan-backup.json یافت نشد.');
+      tr('fanoos-backup.json not found.', 'فایل fanoos-backup.json یافت نشد.');
   String get mergeMode => tr('Merge', 'ادغام');
   String get replaceMode => tr('Replace', 'جایگزینی');
   String get backupExportedNotice => tr(

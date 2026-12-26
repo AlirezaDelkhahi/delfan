@@ -194,14 +194,14 @@ void main() {
         externalPlayer: StubExternalPlayer(),
         updateChecker: _FakeUpdateChecker(
           const AppUpdateInfo(
-            currentVersion: '1.0.5',
-            latestVersion: '1.0.6',
-            tagName: 'v1.0.6',
+            currentVersion: '1.1.0',
+            latestVersion: '1.2.0',
+            tagName: 'v1.2.0',
             releaseUrl:
-                'https://github.com/AlirezaDelkhahi/delfan/releases/tag/v1.0.6',
-            recommendedAssetName: 'Delfan-Linux-x86_64.AppImage',
+                'https://github.com/AlirezaDelkhahi/fanoos/releases/tag/v1.2.0',
+            recommendedAssetName: 'Fanoos-Linux-x86_64.AppImage',
             recommendedDownloadUrl:
-                'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.6/Delfan-Linux-x86_64.AppImage',
+                'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.2.0/Fanoos-Linux-x86_64.AppImage',
           ),
         ),
         externalUrlLauncher: urlLauncher,
@@ -224,7 +224,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('update_banner_download_btn')));
       await tester.pump();
       expect(urlLauncher.opened, contains(
-        'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.6/Delfan-Linux-x86_64.AppImage',
+        'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.2.0/Fanoos-Linux-x86_64.AppImage',
       ));
       await tester.tap(find.byKey(const ValueKey('update_banner_dismiss_btn')));
       await tester.pumpAndSettle();

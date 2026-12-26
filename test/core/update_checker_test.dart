@@ -23,13 +23,13 @@ void main() {
     test('allows only strict HTTPS release URLs under the repo on github.com', () {
       expect(
         isAllowedGitHubReleaseUrl(
-          'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.6/delfan.apk',
+          'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.2.0/fanoos.apk',
         ),
         isTrue,
       );
       expect(
         isAllowedGitHubReleaseUrl(
-          'https://github.com/AlirezaDelkhahi/delfan/releases/tag/v1.0.6',
+          'https://github.com/AlirezaDelkhahi/fanoos/releases/tag/v1.2.0',
         ),
         isTrue,
       );
@@ -41,37 +41,37 @@ void main() {
       );
       expect(
         isAllowedGitHubReleaseUrl(
-          'https://github.com/AlirezaDelkhahi/delfan/../../evil/repo/releases/download/v1/malware.apk',
+          'https://github.com/AlirezaDelkhahi/fanoos/../../evil/repo/releases/download/v1/malware.apk',
         ),
         isFalse,
       );
       expect(
         isAllowedGitHubReleaseUrl(
-          'https://github.com/AlirezaDelkhahi/delfan/%2e%2e/%2e%2e/evil/repo/releases/tag/v1',
+          'https://github.com/AlirezaDelkhahi/fanoos/%2e%2e/%2e%2e/evil/repo/releases/tag/v1',
         ),
         isFalse,
       );
       expect(
         isAllowedGitHubReleaseUrl(
-          'https://user@github.com/AlirezaDelkhahi/delfan/releases/tag/v1.0.6',
+          'https://user@github.com/AlirezaDelkhahi/fanoos/releases/tag/v1.2.0',
         ),
         isFalse,
       );
       expect(
         isAllowedGitHubReleaseUrl(
-          'https://github.com:8443/AlirezaDelkhahi/delfan/releases/tag/v1.0.6',
+          'https://github.com:8443/AlirezaDelkhahi/fanoos/releases/tag/v1.2.0',
         ),
         isFalse,
       );
       expect(
         isAllowedGitHubReleaseUrl(
-          'https://github.com/AlirezaDelkhahi/delfan/issues/1',
+          'https://github.com/AlirezaDelkhahi/fanoos/issues/1',
         ),
         isFalse,
       );
       expect(
         isAllowedGitHubReleaseUrl(
-          'http://github.com/AlirezaDelkhahi/delfan/releases/tag/v1.0.6',
+          'http://github.com/AlirezaDelkhahi/fanoos/releases/tag/v1.2.0',
         ),
         isFalse,
       );
@@ -80,7 +80,7 @@ void main() {
         isFalse,
       );
       expect(
-        isAllowedGitHubReleaseUrl('https://evil.example/delfan.apk'),
+        isAllowedGitHubReleaseUrl('https://evil.example/fanoos.apk'),
         isFalse,
       );
     });
@@ -89,39 +89,39 @@ void main() {
   group('pickPlatformReleaseAsset', () {
     const assets = <Map<String, dynamic>>[
       {
-        'name': 'delfan-1.0.6-android-armeabi-v7a.apk',
+        'name': 'fanoos-1.2.0-android-armeabi-v7a.apk',
         'browser_download_url':
-            'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.6/delfan-1.0.6-android-armeabi-v7a.apk',
+            'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.2.0/fanoos-1.2.0-android-armeabi-v7a.apk',
       },
       {
-        'name': 'delfan-1.0.6-android-arm64-v8a.apk',
+        'name': 'fanoos-1.2.0-android-arm64-v8a.apk',
         'browser_download_url':
-            'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.6/delfan-1.0.6-android-arm64-v8a.apk',
+            'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.2.0/fanoos-1.2.0-android-arm64-v8a.apk',
       },
       {
-        'name': 'delfan-1.0.6-android-universal.apk',
+        'name': 'fanoos-1.2.0-android-universal.apk',
         'browser_download_url':
-            'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.6/delfan-1.0.6-android-universal.apk',
+            'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.2.0/fanoos-1.2.0-android-universal.apk',
       },
       {
-        'name': 'delfan-1.0.6-windows-x64.zip',
+        'name': 'fanoos-1.2.0-windows-x64.zip',
         'browser_download_url':
-            'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.6/delfan-1.0.6-windows-x64.zip',
+            'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.2.0/fanoos-1.2.0-windows-x64.zip',
       },
       {
-        'name': 'delfan-linux_1.0.6_amd64.deb',
+        'name': 'fanoos_1.2.0_amd64.deb',
         'browser_download_url':
-            'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.6/delfan-linux_1.0.6_amd64.deb',
+            'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.2.0/fanoos_1.2.0_amd64.deb',
       },
       {
-        'name': 'delfan-linux-1.0.6-linux-x64.tar.gz',
+        'name': 'fanoos-1.2.0-linux-x64.tar.gz',
         'browser_download_url':
-            'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.6/delfan-linux-1.0.6-linux-x64.tar.gz',
+            'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.2.0/fanoos-1.2.0-linux-x64.tar.gz',
       },
       {
-        'name': 'Delfan-Linux-x86_64.AppImage',
+        'name': 'Fanoos-Linux-x86_64.AppImage',
         'browser_download_url':
-            'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.6/Delfan-Linux-x86_64.AppImage',
+            'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.2.0/Fanoos-Linux-x86_64.AppImage',
       },
       {
         'name': 'malicious.AppImage',
@@ -132,15 +132,15 @@ void main() {
     test('selects preferred asset per OS and ignores disallowed URLs', () {
       expect(
         pickPlatformReleaseAsset(assets, platformOs: 'android').name,
-        'delfan-1.0.6-android-arm64-v8a.apk',
+        'fanoos-1.2.0-android-arm64-v8a.apk',
       );
       expect(
         pickPlatformReleaseAsset(assets, platformOs: 'windows').name,
-        'delfan-1.0.6-windows-x64.zip',
+        'fanoos-1.2.0-windows-x64.zip',
       );
       expect(
         pickPlatformReleaseAsset(assets, platformOs: 'linux').name,
-        'Delfan-Linux-x86_64.AppImage',
+        'Fanoos-Linux-x86_64.AppImage',
       );
       expect(
         pickPlatformReleaseAsset(
@@ -148,7 +148,7 @@ void main() {
           platformOs: 'linux',
           installKind: DesktopInstallKind.linuxPortableTarball,
         ).name,
-        'delfan-linux-1.0.6-linux-x64.tar.gz',
+        'fanoos-1.2.0-linux-x64.tar.gz',
       );
       expect(
         pickPlatformReleaseAsset(
@@ -156,7 +156,7 @@ void main() {
           platformOs: 'linux',
           installKind: DesktopInstallKind.linuxDebPackage,
         ).name,
-        'delfan-linux_1.0.6_amd64.deb',
+        'fanoos_1.2.0_amd64.deb',
       );
       expect(
         pickPlatformReleaseAsset(
@@ -164,7 +164,7 @@ void main() {
           platformOs: 'linux',
           installKind: DesktopInstallKind.linuxAppImage,
         ).name,
-        'Delfan-Linux-x86_64.AppImage',
+        'Fanoos-Linux-x86_64.AppImage',
       );
     });
   });
@@ -173,25 +173,26 @@ void main() {
     test('parses latest release update and detects up-to-date state', () async {
       final mockClient = MockClient((req) async {
         expect(req.headers['Accept'], 'application/vnd.github+json');
+        expect(req.headers['User-Agent'], startsWith('Fanoos/'));
         return http.Response(
           jsonEncode(<String, dynamic>{
-            'tag_name': 'v1.0.6',
+            'tag_name': 'v1.2.0',
             'html_url':
-                'https://github.com/AlirezaDelkhahi/delfan/releases/tag/v1.0.6',
+                'https://github.com/AlirezaDelkhahi/fanoos/releases/tag/v1.2.0',
             'body': 'Release notes line',
-            'published_at': '2026-12-25T00:00:00Z',
+            'published_at': '2026-12-26T00:00:00Z',
             'assets': [
               {
-                'name': 'Delfan-Linux-x86_64.AppImage',
+                'name': 'Fanoos-Linux-x86_64.AppImage',
                 'size': 99000111,
                 'browser_download_url':
-                    'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.6/Delfan-Linux-x86_64.AppImage',
+                    'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.2.0/Fanoos-Linux-x86_64.AppImage',
               },
               {
                 'name': 'SHA256SUMS.txt',
                 'size': 512,
                 'browser_download_url':
-                    'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.6/SHA256SUMS.txt',
+                    'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.2.0/SHA256SUMS.txt',
               },
               {
                 'name': 'disallowed.AppImage',
@@ -206,24 +207,24 @@ void main() {
 
       final checker = GitHubUpdateChecker(
         client: mockClient,
-        currentVersion: '1.0.5',
+        currentVersion: '1.1.0',
         platformOs: 'linux',
       );
       final info = await checker.checkForUpdate();
       expect(info, isNotNull);
       expect(info!.hasUpdate, isTrue);
-      expect(info.latestVersion, '1.0.6');
-      expect(info.recommendedAssetName, 'Delfan-Linux-x86_64.AppImage');
+      expect(info.latestVersion, '1.2.0');
+      expect(info.recommendedAssetName, 'Fanoos-Linux-x86_64.AppImage');
       expect(
         info.checksumsUrl,
-        'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.6/SHA256SUMS.txt',
+        'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.2.0/SHA256SUMS.txt',
       );
       expect(info.assets.length, 2);
       expect(info.assets.first.sizeBytes, 99000111);
 
       final sameVersionChecker = GitHubUpdateChecker(
         client: mockClient,
-        currentVersion: '1.0.6',
+        currentVersion: '1.2.0',
         platformOs: 'linux',
       );
       final sameInfo = await sameVersionChecker.checkForUpdate();

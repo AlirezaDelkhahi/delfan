@@ -89,20 +89,20 @@ class _FakeAppUpdater implements AppUpdaterInterface {
 }
 
 AppUpdateInfo _releaseInfo() => const AppUpdateInfo(
-  currentVersion: '1.0.7',
-  latestVersion: '1.0.8',
-  tagName: 'v1.0.8',
-  releaseUrl: 'https://github.com/AlirezaDelkhahi/delfan/releases/tag/v1.0.8',
-  recommendedAssetName: 'Delfan-Linux-x86_64.AppImage',
+  currentVersion: '1.1.0',
+  latestVersion: '1.2.0',
+  tagName: 'v1.2.0',
+  releaseUrl: 'https://github.com/AlirezaDelkhahi/fanoos/releases/tag/v1.2.0',
+  recommendedAssetName: 'Fanoos-Linux-x86_64.AppImage',
   recommendedDownloadUrl:
-      'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.8/Delfan-Linux-x86_64.AppImage',
+      'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.2.0/Fanoos-Linux-x86_64.AppImage',
   checksumsUrl:
-      'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.8/SHA256SUMS.txt',
+      'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.2.0/SHA256SUMS.txt',
   assets: [
     ReleaseAssetInfo(
-      name: 'Delfan-Linux-x86_64.AppImage',
+      name: 'Fanoos-Linux-x86_64.AppImage',
       downloadUrl:
-          'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.8/Delfan-Linux-x86_64.AppImage',
+          'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.2.0/Fanoos-Linux-x86_64.AppImage',
     ),
   ],
 );

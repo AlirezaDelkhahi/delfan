@@ -18,7 +18,7 @@ const Set<String> _allowedVideoExtensions = <String>{
 };
 
 const int _maxFilenameBaseLength = 80;
-const String _defaultFilenameBase = 'delfan_video';
+const String _defaultFilenameBase = 'fanoos_video';
 
 class ResolvedDownloadInfo {
   const ResolvedDownloadInfo({

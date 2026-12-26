@@ -6,8 +6,8 @@ REPO_ROOT="$(CDPATH= cd -- "${SCRIPT_DIR}/.." && pwd)"
 # shellcheck source=./lib-bundle.sh
 source "${SCRIPT_DIR}/lib-bundle.sh"
 
-DESKTOP_SRC="${SCRIPT_DIR}/delfan-linux.desktop"
-ICON_SRC="${SCRIPT_DIR}/delfan-linux.svg"
+DESKTOP_SRC="${SCRIPT_DIR}/fanoos.desktop"
+ICON_SRC="${SCRIPT_DIR}/fanoos.png"
 
 REQUESTED_BUNDLE_DIR=""
 OVERRIDE_VERSION=""
@@ -47,10 +47,10 @@ done
 
 BUNDLE_DIR="$(delfan_resolve_bundle_dir "${REPO_ROOT}" "${REQUESTED_BUNDLE_DIR}")"
 VERSION="$(delfan_read_version "${REPO_ROOT}" "${OVERRIDE_VERSION}")"
-ARCHIVE_STEM="delfan-linux-${VERSION}-linux-x64"
+ARCHIVE_STEM="fanoos-${VERSION}-linux-x64"
 OUTPUT_TARBALL="${OUTPUT_DIR}/${ARCHIVE_STEM}.tar.gz"
 
-WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/delfan-tarball.XXXXXX")"
+WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/fanoos-tarball.XXXXXX")"
 STAGE_DIR="${WORK_DIR}/${ARCHIVE_STEM}"
 cleanup() {
   rm -rf "${WORK_DIR}"
@@ -61,25 +61,28 @@ mkdir -p \
   "${STAGE_DIR}/usr/bin" \
   "${STAGE_DIR}/usr/lib" \
   "${STAGE_DIR}/usr/share/applications" \
-  "${STAGE_DIR}/usr/share/icons/hicolor/scalable/apps" \
+  "${STAGE_DIR}/usr/share/icons/hicolor/512x512/apps" \
   "${OUTPUT_DIR}"
 
-cp -a "${BUNDLE_DIR}/delfan_linux" "${STAGE_DIR}/usr/bin/delfan_linux"
+cp -a "${BUNDLE_DIR}/fanoos" "${STAGE_DIR}/usr/bin/fanoos"
 cp -a "${BUNDLE_DIR}/lib" "${STAGE_DIR}/usr/bin/lib"
 cp -a "${BUNDLE_DIR}/data" "${STAGE_DIR}/usr/bin/data"
-chmod 0755 "${STAGE_DIR}/usr/bin/delfan_linux"
+chmod 0755 "${STAGE_DIR}/usr/bin/fanoos"
 
 delfan_bundle_runtime_libs "${STAGE_DIR}/usr/bin" "${STAGE_DIR}/usr/lib"
-delfan_write_launcher "${STAGE_DIR}/delfan-linux"
+delfan_write_launcher "${STAGE_DIR}/fanoos"
 delfan_install_desktop_file \
   "${DESKTOP_SRC}" \
-  "${STAGE_DIR}/usr/share/applications/delfan-linux.desktop" \
-  "delfan-linux"
+  "${STAGE_DIR}/usr/share/applications/com.fanoos.app.desktop" \
+  "fanoos"
 
-cp "${ICON_SRC}" "${STAGE_DIR}/usr/share/icons/hicolor/scalable/apps/delfan-linux.svg"
+cp "${ICON_SRC}" "${STAGE_DIR}/usr/share/icons/hicolor/512x512/apps/fanoos.png"
+cp "${ICON_SRC}" "${STAGE_DIR}/usr/share/icons/hicolor/512x512/apps/com.fanoos.app.png"
 chmod -R u+rwX,go+rX,go-w "${STAGE_DIR}"
-chmod 0755 "${STAGE_DIR}/delfan-linux" "${STAGE_DIR}/usr/bin/delfan_linux"
-chmod 0644 "${STAGE_DIR}/usr/share/icons/hicolor/scalable/apps/delfan-linux.svg"
+chmod 0755 "${STAGE_DIR}/fanoos" "${STAGE_DIR}/usr/bin/fanoos"
+chmod 0644 \
+  "${STAGE_DIR}/usr/share/icons/hicolor/512x512/apps/fanoos.png" \
+  "${STAGE_DIR}/usr/share/icons/hicolor/512x512/apps/com.fanoos.app.png"
 
 rm -f "${OUTPUT_TARBALL}"
 tar --owner=0 --group=0 --numeric-owner -czf "${OUTPUT_TARBALL}" -C "${WORK_DIR}" "${ARCHIVE_STEM}"

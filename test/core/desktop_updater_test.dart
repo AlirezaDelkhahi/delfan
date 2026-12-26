@@ -20,7 +20,7 @@ AppUpdateInfo _sampleUpdate({
   required String assetName,
   required String assetUrl,
   String checksumsUrl =
-      'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.8/SHA256SUMS.txt',
+      'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.0.8/SHA256SUMS.txt',
   int? sizeBytes,
 }) {
   return AppUpdateInfo(
@@ -28,7 +28,7 @@ AppUpdateInfo _sampleUpdate({
     latestVersion: '1.0.8',
     tagName: 'v1.0.8',
     releaseUrl:
-        'https://github.com/AlirezaDelkhahi/delfan/releases/tag/v1.0.8',
+        'https://github.com/AlirezaDelkhahi/fanoos/releases/tag/v1.0.8',
     recommendedAssetName: assetName,
     recommendedDownloadUrl: assetUrl,
     checksumsUrl: checksumsUrl,
@@ -135,6 +135,39 @@ void main() {
         isDirWritable: (_) => true,
       );
       expect(devBundle.kind, DesktopInstallKind.unsupported);
+
+      final fanoosPortable = detectDesktopInstallTarget(
+        platformOs: 'linux',
+        environment: const {
+          'FANOOS_APPDIR': '/home/ali/fanoos-portable',
+          'DELFAN_APPDIR': '/home/ali/legacy-delfan',
+        },
+        fileExists: (path) =>
+            path == '/home/ali/fanoos-portable/fanoos' ||
+            path == '/home/ali/fanoos-portable/usr/bin/fanoos' ||
+            path == '/home/ali/legacy-delfan/delfan-linux' ||
+            path == '/home/ali/legacy-delfan/usr/bin/delfan_linux',
+        isDirWritable: (path) => path == '/home/ali/fanoos-portable',
+      );
+      expect(fanoosPortable.kind, DesktopInstallKind.linuxPortableTarball);
+      expect(fanoosPortable.installPath, '/home/ali/fanoos-portable');
+      expect(fanoosPortable.executableName, 'fanoos');
+
+      final fanoosDeb = detectDesktopInstallTarget(
+        platformOs: 'linux',
+        environment: const {},
+        resolvedExecutable: '/opt/fanoos/usr/bin/fanoos',
+        fileExists: (path) =>
+            path == '/opt/fanoos/fanoos' ||
+            path == '/opt/fanoos/usr/bin/fanoos',
+        isDirWritable: (_) => false,
+        isDebPackageInstalled: () => true,
+        isExecutableAvailable: (name) =>
+            name == 'pkexec' || name == 'apt-get' ? '/usr/bin/$name' : null,
+      );
+      expect(fanoosDeb.kind, DesktopInstallKind.linuxDebPackage);
+      expect(fanoosDeb.installPath, '/opt/fanoos');
+      expect(fanoosDeb.executableName, '/usr/bin/fanoos');
     });
 
     test('detects Windows portable zip vs read-only vs dev build', () {
@@ -205,7 +238,7 @@ void main() {
       );
       expect(
         isAllowedGitHubDownloadRedirectUrl(
-          'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.8/Delfan.AppImage',
+          'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.0.8/Delfan.AppImage',
         ),
         isTrue,
       );
@@ -307,13 +340,13 @@ void main() {
       );
       expect(
         isAllowedGitHubDownloadRedirectUrl(
-          'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.10/SHA256SUMS.txt?rsct=application%2Foctet-stream',
+          'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.0.10/SHA256SUMS.txt?rsct=application%2Foctet-stream',
         ),
         isTrue,
       );
       expect(
         isAllowedGitHubDownloadRedirectUrl(
-          'https://github.com/AlirezaDelkhahi/delfan/releases/download/%2e%2e/SHA256SUMS.txt?rsct=application%2Foctet-stream',
+          'https://github.com/AlirezaDelkhahi/fanoos/releases/download/%2e%2e/SHA256SUMS.txt?rsct=application%2Foctet-stream',
         ),
         isFalse,
       );
@@ -376,7 +409,7 @@ void main() {
         _sampleUpdate(
           assetName: 'Delfan-Linux-x86_64.AppImage',
           assetUrl:
-              'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.8/Delfan-Linux-x86_64.AppImage',
+              'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.0.8/Delfan-Linux-x86_64.AppImage',
           sizeBytes: payloadBytes.length,
         ),
         onProgress: (_) {},
@@ -550,7 +583,7 @@ void main() {
       final info = _sampleUpdate(
         assetName: 'Delfan-Linux-x86_64.AppImage',
         assetUrl:
-            'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.8/Delfan-Linux-x86_64.AppImage',
+            'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.0.8/Delfan-Linux-x86_64.AppImage',
         sizeBytes: newBytes.length,
       );
       await updater.downloadAndInstall(
@@ -599,7 +632,7 @@ void main() {
           _sampleUpdate(
             assetName: 'Delfan-Linux-x86_64.AppImage',
             assetUrl:
-                'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.8/Delfan-Linux-x86_64.AppImage',
+                'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.0.8/Delfan-Linux-x86_64.AppImage',
           ),
           onProgress: (_) {},
           cancelToken: UpdateCancellationToken(),
@@ -642,7 +675,7 @@ void main() {
             _sampleUpdate(
               assetName: 'Delfan-Linux-x86_64.AppImage',
               assetUrl:
-                  'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.8/Delfan-Linux-x86_64.AppImage',
+                  'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.0.8/Delfan-Linux-x86_64.AppImage',
             ),
             onProgress: (_) {},
             cancelToken: UpdateCancellationToken(),
@@ -684,7 +717,7 @@ void main() {
         _sampleUpdate(
           assetName: 'Delfan-Linux-x86_64.AppImage',
           assetUrl:
-              'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.8/Delfan-Linux-x86_64.AppImage',
+              'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.0.8/Delfan-Linux-x86_64.AppImage',
         ),
         onProgress: (_) {},
         cancelToken: token,
@@ -740,7 +773,7 @@ void main() {
           _sampleUpdate(
             assetName: 'delfan-linux-1.0.8-linux-x64.tar.gz',
             assetUrl:
-                'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.8/delfan-linux-1.0.8-linux-x64.tar.gz',
+                'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.0.8/delfan-linux-1.0.8-linux-x64.tar.gz',
           ),
           onProgress: (_) {},
           cancelToken: UpdateCancellationToken(),
@@ -792,7 +825,7 @@ void main() {
         _sampleUpdate(
           assetName: 'delfan-linux-1.0.8-linux-x64.tar.gz',
           assetUrl:
-              'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.8/delfan-linux-1.0.8-linux-x64.tar.gz',
+              'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.0.8/delfan-linux-1.0.8-linux-x64.tar.gz',
         ),
         onProgress: (_) {},
         cancelToken: UpdateCancellationToken(),
@@ -803,6 +836,75 @@ void main() {
       expect(spawnedArgs![2], installRoot.path);
       expect(File(spawnedArgs![0]).existsSync(), isTrue);
       expect(exitedCode, 0);
+
+      // Verify Fanoos payload is accepted and script cleanly swaps legacy delfan-linux -> fanoos.
+      final fanoosFixtureParent = Directory(p.join(tempDir.path, 'fanoos_fix'))..createSync();
+      final fanoosPkgRoot = Directory(p.join(fanoosFixtureParent.path, 'fanoos-1.2.0-linux-x64'))
+        ..createSync();
+      File(p.join(fanoosPkgRoot.path, 'fanoos')).writeAsStringSync('#!/bin/sh\n');
+      final fanoosBinDir = Directory(p.join(fanoosPkgRoot.path, 'usr', 'bin'))
+        ..createSync(recursive: true);
+      File(p.join(fanoosBinDir.path, 'fanoos')).writeAsStringSync('new-fanoos-bin');
+      final fanoosTar = File(p.join(tempDir.path, 'fanoos.tar.gz'));
+      final fanoosTarRes = Process.runSync(
+        'tar',
+        <String>['-czf', fanoosTar.path, '-C', fanoosFixtureParent.path, 'fanoos-1.2.0-linux-x64'],
+      );
+      expect(fanoosTarRes.exitCode, 0);
+      final fanoosTarBytes = fanoosTar.readAsBytesSync();
+      final fanoosTarHash = _sha256Hex(fanoosTarBytes);
+      List<String>? fanoosArgs;
+      final fanoosUpdater = DesktopAppUpdater(
+        installTarget: DesktopInstallTarget(
+          kind: DesktopInstallKind.linuxPortableTarball,
+          installPath: installRoot.path,
+          executableName: 'delfan-linux',
+        ),
+        tempRoot: stageWork,
+        httpClient: MockClient((req) async {
+          if (req.url.toString().endsWith('/SHA256SUMS.txt')) {
+            return http.Response('$fanoosTarHash  fanoos-1.2.0-linux-x64.tar.gz\n', 200);
+          }
+          return http.Response.bytes(fanoosTarBytes, 200);
+        }),
+        detachedProcessStarter: (exe, args, {environment, includeParentEnvironment = true, workingDirectory}) async {
+          fanoosArgs = args;
+        },
+        exitApp: (_) {},
+      );
+      await fanoosUpdater.downloadAndInstall(
+        _sampleUpdate(
+          assetName: 'fanoos-1.2.0-linux-x64.tar.gz',
+          assetUrl:
+              'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.2.0/fanoos-1.2.0-linux-x64.tar.gz',
+        ),
+        onProgress: (_) {},
+        cancelToken: UpdateCancellationToken(),
+      );
+      expect(fanoosArgs, isNotNull);
+      final swapTemp = Directory(p.join(tempDir.path, 'swap_tmp'))..createSync();
+      final swapInstall = Directory(p.join(tempDir.path, 'swap_install'))..createSync();
+      File(p.join(swapInstall.path, 'delfan-linux')).writeAsStringSync('#!/bin/sh\necho old\n');
+      final oldUsrBin = Directory(p.join(swapInstall.path, 'usr', 'bin'))..createSync(recursive: true);
+      File(p.join(oldUsrBin.path, 'delfan_linux')).writeAsStringSync('old-bin');
+      final swapPayload = Directory(p.join(swapTemp.path, 'payload'))..createSync();
+      final newLauncher = File(p.join(swapPayload.path, 'fanoos'))..writeAsStringSync('#!/bin/sh\necho new\n');
+      Process.runSync('chmod', ['0755', newLauncher.path]);
+      final newUsrBin = Directory(p.join(swapPayload.path, 'usr', 'bin'))..createSync(recursive: true);
+      File(p.join(newUsrBin.path, 'fanoos')).writeAsStringSync('new-bin');
+      final swapScript = File(p.join(swapTemp.path, 'apply.sh'))
+        ..writeAsStringSync(buildLinuxTarballUpdaterScript());
+      final swapRun = Process.runSync('/bin/sh', [
+        swapScript.path,
+        '999999',
+        swapInstall.path,
+        swapPayload.path,
+        swapTemp.path,
+      ]);
+      expect(swapRun.exitCode, 0, reason: swapRun.stderr.toString());
+      expect(File(p.join(swapInstall.path, 'fanoos')).existsSync(), isTrue);
+      expect(File(p.join(swapInstall.path, 'usr', 'bin', 'fanoos')).readAsStringSync(), 'new-bin');
+      expect(swapTemp.existsSync(), isFalse);
     });
 
     test('Linux .deb runs pkexec apt-get, handles exit 126 cancel, and falls back to xdg-open', () async {
@@ -812,7 +914,7 @@ void main() {
       final info = _sampleUpdate(
         assetName: 'delfan-linux_1.0.8_amd64.deb',
         assetUrl:
-            'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.8/delfan-linux_1.0.8_amd64.deb',
+            'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.0.8/delfan-linux_1.0.8_amd64.deb',
       );
 
       MockClient makeClient() => MockClient((req) async {
@@ -924,6 +1026,7 @@ void main() {
         ),
         tempRoot: workDir,
         httpClient: makeClient(),
+        fileExists: (_) => false,
         executableResolver: (name) =>
             name == 'pkexec' || name == 'apt-get' ? '/usr/bin/$name' : null,
         processRunner: (exe, args, {environment, includeParentEnvironment = true}) async =>
@@ -944,6 +1047,33 @@ void main() {
       expect(relaunched, '/usr/bin/delfan-linux');
       expect(exitedCode, 0);
       expect(remainingAtExit, isEmpty);
+
+      // When /usr/bin/fanoos exists after upgrading legacy .deb, relaunch /usr/bin/fanoos.
+      String? upgradedRelaunched;
+      final upgradedDebUpdater = DesktopAppUpdater(
+        installTarget: const DesktopInstallTarget(
+          kind: DesktopInstallKind.linuxDebPackage,
+          installPath: '/opt/delfan-linux',
+          executableName: '/usr/bin/delfan-linux',
+        ),
+        tempRoot: workDir,
+        httpClient: makeClient(),
+        fileExists: (path) => path == '/usr/bin/fanoos',
+        executableResolver: (name) =>
+            name == 'pkexec' || name == 'apt-get' ? '/usr/bin/$name' : null,
+        processRunner: (exe, args, {environment, includeParentEnvironment = true}) async =>
+            ProcessResult(0, 0, '', ''),
+        detachedProcessStarter: (exe, args, {environment, includeParentEnvironment = true, workingDirectory}) async {
+          upgradedRelaunched = exe;
+        },
+        exitApp: (_) {},
+      );
+      await upgradedDebUpdater.downloadAndInstall(
+        info,
+        onProgress: (_) {},
+        cancelToken: UpdateCancellationToken(),
+      );
+      expect(upgradedRelaunched, '/usr/bin/fanoos');
 
       // No pkexec -> falls back to xdg-open and keeps .deb on disk.
       String? openedBy;
@@ -1012,7 +1142,7 @@ void main() {
         _sampleUpdate(
           assetName: 'delfan-1.0.8-windows-x64.zip',
           assetUrl:
-              'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.8/delfan-1.0.8-windows-x64.zip',
+              'https://github.com/AlirezaDelkhahi/fanoos/releases/download/v1.0.8/delfan-1.0.8-windows-x64.zip',
         ),
         onProgress: (_) {},
         cancelToken: UpdateCancellationToken(),
@@ -1026,7 +1156,10 @@ void main() {
       final scriptText = File(scriptPath).readAsStringSync();
       expect(scriptText, contains('param('));
       expect(scriptText, contains('StartsWith(\$stageFull'));
-      expect(scriptText, contains(r'.delfan-update-backup'));
+      expect(scriptText, contains(r'.fanoos-update-backup'));
+      expect(scriptText, contains(r"$candidateNames = @($ExeName, 'fanoos.exe', 'delfan.exe')"));
+      expect(scriptText, contains(r"($launchExeName -ne $ExeName) -and ($ExeName -ieq 'delfan.exe')"));
+      expect(scriptText, contains(r'$exePath = Join-Path $InstallDir $launchExeName'));
       expect(scriptText, contains(r'Get-ChildItem -LiteralPath $payloadDir -Force'));
       expect(scriptText, contains(r'Copy-Item -LiteralPath $item.FullName'));
       expect(scriptText, isNot(contains(r'Copy-Item -Path')));

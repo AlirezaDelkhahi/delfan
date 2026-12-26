@@ -6,8 +6,8 @@ REPO_ROOT="$(CDPATH= cd -- "${SCRIPT_DIR}/.." && pwd)"
 # shellcheck source=./lib-bundle.sh
 source "${SCRIPT_DIR}/lib-bundle.sh"
 
-DESKTOP_SRC="${SCRIPT_DIR}/delfan-linux.desktop"
-ICON_SRC="${SCRIPT_DIR}/delfan-linux.svg"
+DESKTOP_SRC="${SCRIPT_DIR}/fanoos.desktop"
+ICON_SRC="${SCRIPT_DIR}/fanoos.png"
 
 REQUESTED_BUNDLE_DIR=""
 OUTPUT_DIR="${REPO_ROOT}/dist"
@@ -37,15 +37,15 @@ while [[ $# -gt 0 ]]; do
 done
 
 BUNDLE_DIR="$(delfan_resolve_bundle_dir "${REPO_ROOT}" "${REQUESTED_BUNDLE_DIR}")"
-OUTPUT_APPIMAGE="${OUTPUT_DIR}/Delfan-Linux-x86_64.AppImage"
+OUTPUT_APPIMAGE="${OUTPUT_DIR}/Fanoos-Linux-x86_64.AppImage"
 
 if ! command -v appimagetool >/dev/null 2>&1; then
   echo "Error: 'appimagetool' was not found in PATH." >&2
   exit 1
 fi
 
-WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/delfan-appimage.XXXXXX")"
-APPDIR="${WORK_DIR}/Delfan.AppDir"
+WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/fanoos-appimage.XXXXXX")"
+APPDIR="${WORK_DIR}/Fanoos.AppDir"
 cleanup() {
   rm -rf "${WORK_DIR}"
 }
@@ -55,29 +55,31 @@ mkdir -p \
   "${APPDIR}/usr/bin" \
   "${APPDIR}/usr/lib" \
   "${APPDIR}/usr/share/applications" \
-  "${APPDIR}/usr/share/icons/hicolor/scalable/apps" \
+  "${APPDIR}/usr/share/icons/hicolor/512x512/apps" \
   "${OUTPUT_DIR}"
 
-cp -a "${BUNDLE_DIR}/delfan_linux" "${APPDIR}/usr/bin/delfan_linux"
+cp -a "${BUNDLE_DIR}/fanoos" "${APPDIR}/usr/bin/fanoos"
 cp -a "${BUNDLE_DIR}/lib" "${APPDIR}/usr/bin/lib"
 cp -a "${BUNDLE_DIR}/data" "${APPDIR}/usr/bin/data"
-chmod 0755 "${APPDIR}/usr/bin/delfan_linux"
+chmod 0755 "${APPDIR}/usr/bin/fanoos"
 
 delfan_bundle_runtime_libs "${APPDIR}/usr/bin" "${APPDIR}/usr/lib"
 delfan_write_launcher "${APPDIR}/AppRun"
 
-delfan_install_desktop_file "${DESKTOP_SRC}" "${APPDIR}/delfan-linux.desktop" "delfan_linux"
-delfan_install_desktop_file "${DESKTOP_SRC}" "${APPDIR}/usr/share/applications/delfan-linux.desktop" "delfan_linux"
+delfan_install_desktop_file "${DESKTOP_SRC}" "${APPDIR}/com.fanoos.app.desktop" "fanoos"
+delfan_install_desktop_file "${DESKTOP_SRC}" "${APPDIR}/usr/share/applications/com.fanoos.app.desktop" "fanoos"
 
-cp "${ICON_SRC}" "${APPDIR}/delfan-linux.svg"
+cp "${ICON_SRC}" "${APPDIR}/fanoos.png"
 cp "${ICON_SRC}" "${APPDIR}/.DirIcon"
-cp "${ICON_SRC}" "${APPDIR}/usr/share/icons/hicolor/scalable/apps/delfan-linux.svg"
+cp "${ICON_SRC}" "${APPDIR}/usr/share/icons/hicolor/512x512/apps/fanoos.png"
+cp "${ICON_SRC}" "${APPDIR}/usr/share/icons/hicolor/512x512/apps/com.fanoos.app.png"
 chmod -R u+rwX,go+rX,go-w "${APPDIR}"
-chmod 0755 "${APPDIR}/AppRun" "${APPDIR}/usr/bin/delfan_linux"
+chmod 0755 "${APPDIR}/AppRun" "${APPDIR}/usr/bin/fanoos"
 chmod 0644 \
-  "${APPDIR}/delfan-linux.svg" \
+  "${APPDIR}/fanoos.png" \
   "${APPDIR}/.DirIcon" \
-  "${APPDIR}/usr/share/icons/hicolor/scalable/apps/delfan-linux.svg"
+  "${APPDIR}/usr/share/icons/hicolor/512x512/apps/fanoos.png" \
+  "${APPDIR}/usr/share/icons/hicolor/512x512/apps/com.fanoos.app.png"
 
 rm -f "${OUTPUT_APPIMAGE}"
 ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 appimagetool \

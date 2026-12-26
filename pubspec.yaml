@@ -1,7 +1,7 @@
 name: delfan_linux
-description: "Delfan Linux streaming desktop client powered by Flutter and media_kit (libmpv)."
+description: "Fanoos — Obsidian Glass streaming client powered by Flutter and media_kit (libmpv)."
 publish_to: 'none'
-version: 1.1.0+11
+version: 1.2.0+12
 
 environment:
   sdk: ^3.10.4
@@ -30,6 +30,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/branding/fanoos_logo.png
   fonts:
     - family: Vazirmatn
       fonts:

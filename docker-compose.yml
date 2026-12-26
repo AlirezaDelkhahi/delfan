@@ -34,7 +34,7 @@ services:
         flutter pub get &&
         flutter build linux --release &&
         mkdir -p /workspace/dist &&
-        rm -rf /workspace/dist/lib /workspace/dist/data /workspace/dist/delfan_linux &&
+        rm -rf /workspace/dist/lib /workspace/dist/data /workspace/dist/fanoos /workspace/dist/delfan_linux &&
         cp -a /workspace/build/linux/x64/release/bundle/. /workspace/dist/
 
   appimage:
