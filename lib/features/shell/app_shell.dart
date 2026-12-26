@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/l10n/app_strings.dart';
 import '../../core/theme/delfan_theme.dart';
+import '../../core/theme/obsidian_glass.dart';
 import '../../core/update/app_updater_interface.dart';
 import '../catalog/catalog_screen.dart';
 import '../details/details_screen.dart';
@@ -57,7 +58,7 @@ class _AppShellState extends State<AppShell> {
             ? constraints.biggest
             : mediaQuery.size;
         final width = effectiveSize.width;
-        final isCompact = width < 760;
+        final isCompact = width < kCompactShellBreakpoint;
 
         final mainShell = isCompact
             ? _buildCompactShell(
@@ -147,152 +148,263 @@ class _AppShellState extends State<AppShell> {
     required bool showCategory,
     required bool showPlayer,
   }) {
-    final navDestinations = <(AppSection, IconData, String)>[
+    final navItems = <(AppSection, IconData, String)>[
       (AppSection.home, Icons.home_rounded, strings.navHome),
       (AppSection.movies, Icons.movie_rounded, strings.navMovies),
       (AppSection.series, Icons.live_tv_rounded, strings.navSeries),
-      (AppSection.search, Icons.search_rounded, strings.navSearch),
       (AppSection.favorites, Icons.bookmarks_rounded, strings.navFavorites),
-      (AppSection.settings, Icons.settings_rounded, strings.navSettings),
     ];
 
-    final selectedIdx = navDestinations.indexWhere(
-      (d) => d.$1 == controller.currentSection,
-    );
+    final searchWidth = width >= 1120 ? 228.0 : (width >= 900 ? 184.0 : 148.0);
+    final showPillIcon = width < 880 || width >= 1120;
+    final showPillLabel = width >= 880;
+    final isSettingsActive =
+        controller.currentSection == AppSection.settings &&
+        !showDetails &&
+        !showCollection &&
+        !showCategory;
+    final hostLabel =
+        Uri.tryParse(controller.activeBaseUrl)?.host ??
+        controller.activeBaseUrl;
 
     return Scaffold(
-      body: Row(
-        children: [
-          NavigationRail(
-            backgroundColor: DelfanColors.surface,
-            extended: width >= 1180,
-            selectedIndex: selectedIdx < 0 ? 0 : selectedIdx,
-            onDestinationSelected: (idx) {
-              controller.selectSection(navDestinations[idx].$1);
-            },
-            leading: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
+      backgroundColor: DelfanColors.canvas,
+      body: ObsidianAmbientBackground(
+        child: Column(
+          children: [
+            // Concept E: Floating Smoked-Glass Top Bar (no left sidebar)
+            Container(
+              height: 68,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color(0xCC07090E),
+                    Color(0x0007090E),
+                  ],
+                ),
+              ),
               child: Row(
-                mainAxisSize: MainAxisSize.min,
                 children: [
-                  _buildBrandBadge(size: 34),
-                  if (width >= 1180) ...[
-                    const SizedBox(width: 10),
-                    Text(
-                      strings.appTitle,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
+                  // Start: Brand pill + mirror dot
+                  Tooltip(
+                    message: hostLabel,
+                    child: ObsidianGlassPill(
+                      blurSigma: 14,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 7,
+                      ),
+                      onTap: () => controller.selectSection(AppSection.home),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _buildBrandBadge(size: 24),
+                          const SizedBox(width: 8),
+                          Text(
+                            strings.appTitle,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.2,
+                              color: DelfanColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          _buildMirrorDot(controller),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
+                  const SizedBox(width: 12),
+                  // Center: Floating Smoked-Glass Navigation Pill
+                  Expanded(
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: ObsidianGlassPill(
+                          key: const ValueKey('desktop_top_nav_pill'),
+                          blurSigma: 18,
+                          padding: const EdgeInsets.all(4),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x55000000),
+                              blurRadius: 24,
+                              offset: Offset(0, 8),
+                            ),
+                          ],
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (final item in navItems)
+                                _DesktopNavPillItem(
+                                  key: ValueKey('desktop_nav_${item.$1.name}'),
+                                  label: item.$3,
+                                  icon: item.$2,
+                                  showIcon: showPillIcon,
+                                  showLabel: showPillLabel,
+                                  selected:
+                                      !showDetails &&
+                                      !showCollection &&
+                                      !showCategory &&
+                                      controller.currentSection == item.$1,
+                                  onTap: () => controller.selectSection(item.$1),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  // End: Frosted Search Pill (with Filters button) + EN/FA + Settings
+                  SizedBox(
+                    width: searchWidth,
+                    height: 38,
+                    child: ObsidianGlassPill(
+                      blurSigma: 14,
+                      padding: EdgeInsets.zero,
+                      child: TextField(
+                        key: const ValueKey('topbar_quick_search'),
+                        controller: _quickSearchCtrl,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: DelfanColors.textPrimary,
+                        ),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          filled: false,
+                          hintText: strings.searchPlaceholder,
+                          hintStyle: const TextStyle(
+                            fontSize: 12.5,
+                            color: DelfanColors.textMuted,
+                          ),
+                          prefixIcon: const Icon(
+                            Icons.search_rounded,
+                            size: 17,
+                            color: DelfanColors.textSecondary,
+                          ),
+                          prefixIconConstraints: const BoxConstraints(
+                            minWidth: 32,
+                            minHeight: 34,
+                          ),
+                          suffixIcon: IconButton(
+                            key: const ValueKey(
+                              'topbar_open_search_filters_btn',
+                            ),
+                            tooltip: strings.advancedFilters,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 32,
+                              minHeight: 34,
+                            ),
+                            iconSize: 16,
+                            onPressed: () =>
+                                controller.selectSection(AppSection.search),
+                            icon: Icon(
+                              Icons.tune_rounded,
+                              color:
+                                  controller.currentSection ==
+                                              AppSection.search &&
+                                          !showDetails &&
+                                          !showCollection &&
+                                          !showCategory
+                                      ? DelfanColors.accentCyan
+                                      : DelfanColors.textSecondary,
+                            ),
+                          ),
+                          suffixIconConstraints: const BoxConstraints(
+                            minWidth: 32,
+                            minHeight: 34,
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 9,
+                          ),
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                        ),
+                        onSubmitted: (val) {
+                          if (val.trim().isNotEmpty) {
+                            controller.runSearch(
+                              reset: true,
+                              quickText: val.trim(),
+                            );
+                          } else {
+                            controller.selectSection(AppSection.search);
+                          }
+                        },
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ObsidianGlassPill(
+                    key: const ValueKey('topbar_locale_switch_btn'),
+                    blurSigma: 14,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    onTap: controller.toggleUiLocale,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.translate_rounded,
+                          size: 15,
+                          color: DelfanColors.textSecondary,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          controller.isPersian ? 'EN' : 'فا',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: DelfanColors.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Tooltip(
+                    message: strings.navSettings,
+                    child: ObsidianGlassPill(
+                      key: const ValueKey('desktop_settings_btn'),
+                      blurSigma: isSettingsActive ? 0 : 14,
+                      color: isSettingsActive
+                          ? Colors.white
+                          : DelfanColors.glassSurface,
+                      padding: const EdgeInsets.all(9),
+                      onTap: () =>
+                          controller.selectSection(AppSection.settings),
+                      child: Icon(
+                        Icons.settings_rounded,
+                        size: 18,
+                        color: isSettingsActive
+                            ? DelfanColors.canvas
+                            : DelfanColors.textPrimary,
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
-            destinations: [
-              for (final d in navDestinations)
-                NavigationRailDestination(
-                  icon: Icon(d.$2),
-                  label: Text(d.$3),
-                ),
-            ],
-          ),
-          const VerticalDivider(width: 1, thickness: 1),
-          Expanded(
-            child: Column(
-              children: [
-                // Top Bar
-                Container(
-                  height: 64,
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  decoration: const BoxDecoration(
-                    color: DelfanColors.surface,
-                    border: Border(
-                      bottom: BorderSide(color: DelfanColors.border),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 300,
-                        height: 40,
-                        child: TextField(
-                          key: const ValueKey('topbar_quick_search'),
-                          controller: _quickSearchCtrl,
-                          decoration: InputDecoration(
-                            hintText: strings.searchPlaceholder,
-                            prefixIcon: const Icon(
-                              Icons.search_rounded,
-                              size: 18,
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                          ),
-                          onSubmitted: (val) {
-                            if (val.trim().isNotEmpty) {
-                              controller.runSearch(
-                                reset: true,
-                                quickText: val.trim(),
-                              );
-                            }
-                          },
-                        ),
-                      ),
-                      const Spacer(),
-                      // Active Mirror pill
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: DelfanColors.card,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: DelfanColors.border),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _buildMirrorDot(controller),
-                            const SizedBox(width: 6),
-                            Text(
-                              Uri.tryParse(controller.activeBaseUrl)?.host ??
-                                  controller.activeBaseUrl,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: DelfanColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      // Live EN / FA language switch
-                      OutlinedButton.icon(
-                        key: const ValueKey('topbar_locale_switch_btn'),
-                        onPressed: controller.toggleUiLocale,
-                        icon: const Icon(Icons.translate_rounded, size: 16),
-                        label: Text(controller.isPersian ? 'EN' : 'فا'),
-                      ),
-                    ],
-                  ),
-                ),
-                ..._buildStatusBanners(controller, strings, isCompact: false),
-                Expanded(
-                  child: _buildContentStack(
-                    controller,
-                    showCategory: showCategory,
-                    showCollection: showCollection,
-                    showDetails: showDetails,
-                    showPlayer: showPlayer,
-                  ),
-                ),
-              ],
+            ..._buildStatusBanners(controller, strings, isCompact: false),
+            Expanded(
+              child: _buildContentStack(
+                controller,
+                showCategory: showCategory,
+                showCollection: showCollection,
+                showDetails: showDetails,
+                showPlayer: showPlayer,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -330,139 +442,192 @@ class _AppShellState extends State<AppShell> {
     );
 
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: DelfanColors.surface,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        toolbarHeight: 56,
-        automaticallyImplyLeading: false,
-        titleSpacing: isSettingsTopLevel ? 0 : 12,
-        leading: isSettingsTopLevel
-            ? IconButton(
-                key: const ValueKey('mobile_settings_back_btn'),
-                tooltip: strings.back,
-                onPressed: () => controller.selectSection(AppSection.home),
-                icon: const Icon(Icons.arrow_back_rounded),
-              )
-            : null,
-        title: isSettingsTopLevel
-            ? Text(
-                strings.navSettings,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                ),
-              )
-            : Row(
-                mainAxisSize: MainAxisSize.min,
+      backgroundColor: DelfanColors.canvas,
+      body: ObsidianAmbientBackground(
+        child: SafeArea(
+          bottom: false,
+          child: Stack(
+            children: [
+              Column(
                 children: [
-                  _buildBrandBadge(size: 30),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      strings.appTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
+                  // Concept E: Clean floating glass compact top bar
+                  SizedBox(
+                    height: 56,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Row(
+                        children: [
+                          if (isSettingsTopLevel) ...[
+                            ObsidianGlassPill(
+                              key: const ValueKey('mobile_settings_back_btn'),
+                              blurSigma: 14,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 7,
+                              ),
+                              onTap: () =>
+                                  controller.selectSection(AppSection.home),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.arrow_back_rounded,
+                                    size: 18,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    strings.back,
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                strings.navSettings,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ] else ...[
+                            ObsidianGlassPill(
+                              blurSigma: 14,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  _buildBrandBadge(size: 22),
+                                  const SizedBox(width: 7),
+                                  Text(
+                                    strings.appTitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 7),
+                                  _buildMirrorDot(controller),
+                                ],
+                              ),
+                            ),
+                            const Spacer(),
+                          ],
+                          ObsidianGlassPill(
+                            key: const ValueKey('topbar_locale_switch_btn'),
+                            blurSigma: 14,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 7,
+                            ),
+                            onTap: controller.toggleUiLocale,
+                            child: Text(
+                              controller.isPersian ? 'EN' : 'فا',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          if (!isSettingsTopLevel) ...[
+                            const SizedBox(width: 8),
+                            Tooltip(
+                              message: strings.navSettings,
+                              child: ObsidianGlassPill(
+                                key: const ValueKey('mobile_settings_btn'),
+                                blurSigma: 14,
+                                padding: const EdgeInsets.all(8),
+                                onTap: () => controller.selectSection(
+                                  AppSection.settings,
+                                ),
+                                child: const Icon(
+                                  Icons.settings_rounded,
+                                  size: 18,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
+                    ),
+                  ),
+                  ..._buildStatusBanners(
+                    controller,
+                    strings,
+                    isCompact: true,
+                  ),
+                  Expanded(
+                    child: _buildContentStack(
+                      controller,
+                      showCategory: showCategory,
+                      showCollection: showCollection,
+                      showDetails: showDetails,
+                      showPlayer: showPlayer,
                     ),
                   ),
                 ],
               ),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Center(child: _buildMirrorDot(controller)),
+              if (showBottomNav)
+                Positioned(
+                  left: 12,
+                  right: 12,
+                  bottom: 0,
+                  child: SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: ObsidianGlassPill(
+                        key: const ValueKey('mobile_bottom_nav'),
+                        blurSigma: 20,
+                        borderRadius: 999,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 5,
+                        ),
+                        color: const Color(0xCC0D111C),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x70000000),
+                            blurRadius: 28,
+                            offset: Offset(0, 10),
+                          ),
+                        ],
+                        child: Row(
+                          children: [
+                            for (var i = 0; i < primaryDestinations.length; i++)
+                              Expanded(
+                                child: _MobilePillNavItem(
+                                  icon: primaryDestinations[i].$2,
+                                  label: primaryDestinations[i].$3,
+                                  selected:
+                                      (selectedIdx < 0 ? 0 : selectedIdx) == i,
+                                  onTap: () => controller.selectSection(
+                                    primaryDestinations[i].$1,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
-          OutlinedButton(
-            key: const ValueKey('topbar_locale_switch_btn'),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(0, 32),
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            onPressed: controller.toggleUiLocale,
-            child: Text(
-              controller.isPersian ? 'EN' : 'فا',
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-            ),
-          ),
-          if (!isSettingsTopLevel)
-            IconButton(
-              key: const ValueKey('mobile_settings_btn'),
-              tooltip: strings.navSettings,
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-              padding: const EdgeInsets.all(6),
-              onPressed: () => controller.selectSection(AppSection.settings),
-              icon: const Icon(Icons.settings_rounded, size: 20),
-            )
-          else
-            const SizedBox(width: 8),
-        ],
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: DelfanColors.border),
         ),
       ),
-      body: Column(
-        children: [
-          ..._buildStatusBanners(controller, strings, isCompact: true),
-          Expanded(
-            child: _buildContentStack(
-              controller,
-              showCategory: showCategory,
-              showCollection: showCollection,
-              showDetails: showDetails,
-              showPlayer: showPlayer,
-            ),
-          ),
-        ],
-      ),
-      bottomNavigationBar: showBottomNav
-          ? Container(
-              decoration: const BoxDecoration(
-                border: Border(top: BorderSide(color: DelfanColors.border)),
-              ),
-              child: NavigationBarTheme(
-                data: NavigationBarThemeData(
-                  backgroundColor: DelfanColors.surface,
-                  indicatorColor: DelfanColors.accentAmber.withValues(
-                    alpha: 0.18,
-                  ),
-                  labelTextStyle: WidgetStateProperty.resolveWith((states) {
-                    final selected = states.contains(WidgetState.selected);
-                    return TextStyle(
-                      fontSize: 11,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                      color: selected
-                          ? DelfanColors.textPrimary
-                          : DelfanColors.textSecondary,
-                      overflow: TextOverflow.ellipsis,
-                    );
-                  }),
-                ),
-                child: NavigationBar(
-                  key: const ValueKey('mobile_bottom_nav'),
-                  height: 64,
-                  selectedIndex: selectedIdx < 0 ? 0 : selectedIdx,
-                  onDestinationSelected: (idx) {
-                    controller.selectSection(primaryDestinations[idx].$1);
-                  },
-                  destinations: [
-                    for (final d in primaryDestinations)
-                      NavigationDestination(
-                        icon: Icon(d.$2),
-                        label: d.$3,
-                      ),
-                  ],
-                ),
-              ),
-            )
-          : null,
     );
   }
 
@@ -472,21 +637,21 @@ class _AppShellState extends State<AppShell> {
       height: size,
       decoration: BoxDecoration(
         color: DelfanColors.accentAmber,
-        borderRadius: BorderRadius.circular(size * 0.26),
+        borderRadius: BorderRadius.circular(size * 0.28),
       ),
       alignment: Alignment.center,
       child: Icon(
         Icons.play_arrow_rounded,
         color: Colors.black,
-        size: size * 0.68,
+        size: size * 0.72,
       ),
     );
   }
 
   Widget _buildMirrorDot(AppStateController controller) {
     return Container(
-      width: 8,
-      height: 8,
+      width: 7,
+      height: 7,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: controller.isVpnBlocked
@@ -524,8 +689,15 @@ class _AppShellState extends State<AppShell> {
         Container(
           key: const ValueKey('update_available_banner'),
           width: double.infinity,
-          color: DelfanColors.accentAmber.withValues(alpha: 0.16),
-          padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 8),
+          margin: EdgeInsets.fromLTRB(hPad, 4, hPad, 6),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: DelfanColors.accentAmber.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: DelfanColors.accentAmber.withValues(alpha: 0.35),
+            ),
+          ),
           child: Row(
             children: [
               const Icon(
@@ -634,8 +806,15 @@ class _AppShellState extends State<AppShell> {
         Container(
           key: const ValueKey('vpn_blocked_banner'),
           width: double.infinity,
-          color: DelfanColors.danger.withValues(alpha: 0.18),
-          padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 10),
+          margin: EdgeInsets.fromLTRB(hPad, 4, hPad, 6),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: DelfanColors.danger.withValues(alpha: 0.16),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: DelfanColors.danger.withValues(alpha: 0.35),
+            ),
+          ),
           child: Row(
             children: [
               const Icon(Icons.shield_outlined, color: DelfanColors.danger),
@@ -674,10 +853,20 @@ class _AppShellState extends State<AppShell> {
           (controller.errorMessage != null || controller.statusMessage != null))
         Container(
           width: double.infinity,
-          color: controller.errorMessage != null
-              ? DelfanColors.danger.withValues(alpha: 0.16)
-              : DelfanColors.success.withValues(alpha: 0.16),
-          padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 8),
+          margin: EdgeInsets.fromLTRB(hPad, 4, hPad, 6),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: controller.errorMessage != null
+                ? DelfanColors.danger.withValues(alpha: 0.14)
+                : DelfanColors.success.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: (controller.errorMessage != null
+                      ? DelfanColors.danger
+                      : DelfanColors.success)
+                  .withValues(alpha: 0.35),
+            ),
+          ),
           child: Row(
             children: [
               Icon(
@@ -769,5 +958,112 @@ class _AppShellState extends State<AppShell> {
       case AppSection.settings:
         return const SettingsScreen();
     }
+  }
+}
+
+class _DesktopNavPillItem extends StatelessWidget {
+  const _DesktopNavPillItem({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.showIcon,
+    required this.showLabel,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool showIcon;
+  final bool showLabel;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = selected ? DelfanColors.canvas : DelfanColors.textSecondary;
+    final pill = Material(
+      color: selected ? Colors.white : Colors.transparent,
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: showLabel ? 14 : 12,
+            vertical: 8,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (showIcon || !showLabel) Icon(icon, size: 17, color: fg),
+              if (showIcon && showLabel) const SizedBox(width: 6),
+              if (showLabel)
+                Text(
+                  label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: fg,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!showLabel) {
+      return Tooltip(message: label, child: pill);
+    }
+    return pill;
+  }
+}
+
+class _MobilePillNavItem extends StatelessWidget {
+  const _MobilePillNavItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = selected ? DelfanColors.canvas : DelfanColors.textSecondary;
+    return Material(
+      color: selected ? Colors.white : Colors.transparent,
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 19, color: fg),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 9.5,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: fg,
+                  height: 1.1,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

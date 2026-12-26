@@ -60,9 +60,11 @@ bool isAllowedGitHubDownloadRedirectUrl(
   String repoSlug = githubRepoSlug,
 }) {
   final trimmed = rawUrl.trim();
-  if (trimmed.isEmpty ||
-      _unsafeRedirectCharsRegex.hasMatch(trimmed) ||
-      _encodedRedirectTraversalRegex.hasMatch(trimmed)) {
+  if (trimmed.isEmpty || _unsafeRedirectCharsRegex.hasMatch(trimmed)) {
+    return false;
+  }
+  final withoutQuery = trimmed.split(RegExp(r'[?#]')).first;
+  if (_encodedRedirectTraversalRegex.hasMatch(withoutQuery)) {
     return false;
   }
   final uri = Uri.tryParse(trimmed);
@@ -76,7 +78,19 @@ bool isAllowedGitHubDownloadRedirectUrl(
   if (host == 'github.com') {
     return isAllowedGitHubReleaseUrl(trimmed, repoSlug: repoSlug);
   }
-  return _allowedGitHubAssetHosts.contains(host);
+  if (!_allowedGitHubAssetHosts.contains(host)) {
+    return false;
+  }
+  final rawPath = uri.path;
+  if (!rawPath.startsWith('/') || rawPath.length < 2) {
+    return false;
+  }
+  for (final seg in rawPath.substring(1).split('/')) {
+    if (seg.isEmpty || seg == '.' || seg == '..') {
+      return false;
+    }
+  }
+  return true;
 }
 
 Map<String, String> parseSha256Sums(String content) {

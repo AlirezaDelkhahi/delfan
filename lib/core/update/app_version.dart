@@ -1,6 +1,6 @@
 const String appVersionName = String.fromEnvironment(
   'DELFAN_APP_VERSION',
-  defaultValue: '1.0.10',
+  defaultValue: '1.1.0',
 );
 
 const String githubRepoSlug = 'AlirezaDelkhahi/delfan';

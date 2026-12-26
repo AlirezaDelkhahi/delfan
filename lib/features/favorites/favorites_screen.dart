@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/api/models/media_item.dart';
 import '../../core/theme/delfan_theme.dart';
+import '../../core/theme/obsidian_glass.dart';
 import '../shell/app_state_controller.dart';
 import '../shell/widgets/media_poster_card.dart';
 
@@ -169,9 +170,13 @@ class FavoritesScreen extends StatelessWidget {
                       )
                     else
                       SliverPadding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: hPad,
-                          vertical: 8,
+                        padding: EdgeInsets.fromLTRB(
+                          hPad,
+                          8,
+                          hPad,
+                          (!showServerPaging || controller.favoritesIsEnd)
+                              ? 16 + floatingBottomNavPadding(context)
+                              : 8,
                         ),
                         sliver: SliverGrid(
                           gridDelegate:
@@ -237,7 +242,12 @@ class FavoritesScreen extends StatelessWidget {
                     if (showServerPaging && !controller.favoritesIsEnd)
                       SliverToBoxAdapter(
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 20),
+                          padding: EdgeInsets.fromLTRB(
+                            0,
+                            20,
+                            0,
+                            20 + floatingBottomNavPadding(context),
+                          ),
                           child: Center(
                             child: FilledButton.tonalIcon(
                               key: const ValueKey('favorites_load_more_btn'),

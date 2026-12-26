@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/api/models/filter_options.dart';
 import '../../core/l10n/catalog_labels.dart';
 import '../../core/theme/delfan_theme.dart';
+import '../../core/theme/obsidian_glass.dart';
 import '../shell/app_state_controller.dart';
 import '../shell/widgets/media_poster_card.dart';
 
@@ -642,9 +643,13 @@ class _SearchScreenState extends State<SearchScreen> {
                           ),
                         ),
                         SliverPadding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: hPad,
-                            vertical: 8,
+                          padding: EdgeInsets.fromLTRB(
+                            hPad,
+                            8,
+                            hPad,
+                            controller.searchIsEnd
+                                ? 16 + floatingBottomNavPadding(context)
+                                : 8,
                           ),
                           sliver: SliverGrid(
                             gridDelegate:
@@ -683,7 +688,12 @@ class _SearchScreenState extends State<SearchScreen> {
                         if (!controller.searchIsEnd)
                           SliverToBoxAdapter(
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 20),
+                              padding: EdgeInsets.fromLTRB(
+                                0,
+                                20,
+                                0,
+                                20 + floatingBottomNavPadding(context),
+                              ),
                               child: Center(
                                 child: FilledButton.tonalIcon(
                                   onPressed: controller.isLoadingSearch

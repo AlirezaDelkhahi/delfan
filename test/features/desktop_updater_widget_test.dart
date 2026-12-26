@@ -140,8 +140,8 @@ void main() {
       expect(find.byKey(const ValueKey('update_banner_install_btn')), findsOneWidget);
       expect(find.byKey(const ValueKey('update_banner_download_btn')), findsNothing);
 
-      // Navigate to Settings and start in-app update.
-      await tester.tap(find.text('Settings').first);
+      // Navigate to Settings via desktop top-bar gear button and start in-app update.
+      await tester.tap(find.byKey(const ValueKey('desktop_settings_btn')));
       await tester.pumpAndSettle();
 
       final installBtn = find.byKey(const ValueKey('settings_install_update_btn'));

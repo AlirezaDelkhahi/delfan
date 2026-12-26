@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -228,111 +230,160 @@ class DetailsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         Container(
-          padding: EdgeInsets.all(pad),
           decoration: BoxDecoration(
             color: DelfanColors.card,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: DelfanColors.border),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: DelfanColors.glassBorder),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x45000000),
+                blurRadius: 24,
+                offset: Offset(0, 12),
+              ),
+            ],
           ),
-          child: isCompact
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _DetailsPoster(
-                          url: details.thumbnailUrl,
-                          title: details.title,
-                          width: 104,
-                          height: 154,
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                details.title,
-                                maxLines: 3,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              badgesWrap,
-                            ],
-                          ),
-                        ),
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
+            children: [
+              if (details.thumbnailUrl.trim().isNotEmpty)
+                Positioned.fill(
+                  child: RepaintBoundary(
+                    child: ImageFiltered(
+                      imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                      child: Image.network(
+                        details.thumbnailUrl,
+                        fit: BoxFit.cover,
+                        cacheWidth: 640,
+                        color: const Color(0x5CFFFFFF),
+                        colorBlendMode: BlendMode.modulate,
+                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                      ),
+                    ),
+                  ),
+                ),
+              const Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Color(0x9907090E),
+                        Color(0xE007090E),
                       ],
                     ),
-                    if (details.description.isNotEmpty) ...[
-                      const SizedBox(height: 14),
-                      _BiDiTextBlock(
-                        key: const ValueKey('details_description_block'),
-                        text: details.description,
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          height: 1.6,
-                          color: DelfanColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 16),
-                    for (var i = 0; i < ctaButtons.length; i++) ...[
-                      if (i > 0) const SizedBox(height: 8),
-                      SizedBox(width: double.infinity, child: ctaButtons[i]),
-                    ],
-                  ],
-                )
-              : Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _DetailsPoster(
-                      url: details.thumbnailUrl,
-                      title: details.title,
-                      width: 156,
-                      height: 230,
-                    ),
-                    const SizedBox(width: 24),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                  ),
+                ),
+              ),
+              Padding(
+                padding: EdgeInsets.all(pad),
+                child: isCompact
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Text(
-                            details.title,
-                            style: const TextStyle(
-                              fontSize: 26,
-                              fontWeight: FontWeight.w800,
-                            ),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _DetailsPoster(
+                                url: details.thumbnailUrl,
+                                title: details.title,
+                                width: 104,
+                                height: 154,
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      details.title,
+                                      maxLines: 3,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    badgesWrap,
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 10),
-                          badgesWrap,
                           if (details.description.isNotEmpty) ...[
                             const SizedBox(height: 14),
                             _BiDiTextBlock(
                               key: const ValueKey('details_description_block'),
                               text: details.description,
                               style: const TextStyle(
-                                fontSize: 14,
+                                fontSize: 13.5,
                                 height: 1.6,
                                 color: DelfanColors.textSecondary,
                               ),
                             ),
                           ],
-                          const SizedBox(height: 20),
-                          Wrap(
-                            spacing: 10,
-                            runSpacing: 10,
-                            children: ctaButtons,
+                          const SizedBox(height: 16),
+                          for (var i = 0; i < ctaButtons.length; i++) ...[
+                            if (i > 0) const SizedBox(height: 8),
+                            SizedBox(
+                              width: double.infinity,
+                              child: ctaButtons[i],
+                            ),
+                          ],
+                        ],
+                      )
+                    : Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _DetailsPoster(
+                            url: details.thumbnailUrl,
+                            title: details.title,
+                            width: 156,
+                            height: 230,
+                          ),
+                          const SizedBox(width: 24),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  details.title,
+                                  style: const TextStyle(
+                                    fontSize: 26,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                badgesWrap,
+                                if (details.description.isNotEmpty) ...[
+                                  const SizedBox(height: 14),
+                                  _BiDiTextBlock(
+                                    key: const ValueKey(
+                                      'details_description_block',
+                                    ),
+                                    text: details.description,
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      height: 1.6,
+                                      color: DelfanColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                                const SizedBox(height: 20),
+                                Wrap(
+                                  spacing: 10,
+                                  runSpacing: 10,
+                                  children: ctaButtons,
+                                ),
+                              ],
+                            ),
                           ),
                         ],
                       ),
-                    ),
-                  ],
-                ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 20),
         if (!details.isMovie && details.seasons.isNotEmpty) ...[
@@ -625,11 +676,22 @@ class DetailsScreen extends StatelessWidget {
     return <Widget>[
       FilledButton.icon(
         key: const ValueKey('details_play_default_btn'),
+        style: FilledButton.styleFrom(
+          backgroundColor: Colors.white,
+          foregroundColor: DelfanColors.canvas,
+          disabledBackgroundColor: const Color(0x33FFFFFF),
+          disabledForegroundColor: DelfanColors.textMuted,
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          shape: const StadiumBorder(),
+        ),
         onPressed: selectedLink == null
             ? null
             : () => controller.playWithDefaultPlayer(),
         icon: const Icon(Icons.play_arrow_rounded),
-        label: Text(strings.playDefaultLabel(effectiveDefault)),
+        label: Text(
+          strings.playDefaultLabel(effectiveDefault),
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
       ),
       if (!details.isMovie &&
           seriesProgress != null &&

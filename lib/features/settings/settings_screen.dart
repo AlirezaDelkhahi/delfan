@@ -231,8 +231,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           padding: EdgeInsets.all(cardPad),
           decoration: BoxDecoration(
             color: DelfanColors.card,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: DelfanColors.border),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: DelfanColors.glassBorder),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -547,8 +547,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           padding: EdgeInsets.all(cardPad),
           decoration: BoxDecoration(
             color: DelfanColors.card,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: DelfanColors.border),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: DelfanColors.glassBorder),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -902,8 +902,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           padding: EdgeInsets.all(cardPad),
           decoration: BoxDecoration(
             color: DelfanColors.card,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: DelfanColors.border),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: DelfanColors.glassBorder),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

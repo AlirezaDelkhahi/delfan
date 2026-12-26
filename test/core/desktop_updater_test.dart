@@ -239,6 +239,150 @@ void main() {
         ),
         isFalse,
       );
+      expect(
+        isAllowedGitHubDownloadRedirectUrl(
+          'https://release-assets.githubusercontent.com/github-production-release-asset/1467440743/616d1d2e-375f-4d13-8e0a-b493984d8fa2?sp=r&sv=2018-11-09&rsct=application%2Foctet-stream&sig=%2B8sjpkmr3Vf%2F%2BwIMK%3D&response-content-type=application%2Foctet-stream',
+        ),
+        isTrue,
+      );
+      expect(
+        isAllowedGitHubDownloadRedirectUrl(
+          'https://release-assets.githubusercontent.com/github-production-release-asset/%2e%2e/secret?rsct=application%2Foctet-stream',
+        ),
+        isFalse,
+      );
+      expect(
+        isAllowedGitHubDownloadRedirectUrl(
+          'https://evil.example/file?rsct=application%2Foctet-stream',
+        ),
+        isFalse,
+      );
+      expect(
+        isAllowedGitHubDownloadRedirectUrl(
+          'https://release-assets.githubusercontent.com/a//b?rsct=application%2Foctet-stream',
+        ),
+        isFalse,
+      );
+      expect(
+        isAllowedGitHubDownloadRedirectUrl(
+          'https://release-assets.githubusercontent.com/github-production-release-asset/%2E%2E/secret',
+        ),
+        isFalse,
+      );
+      expect(
+        isAllowedGitHubDownloadRedirectUrl(
+          'https://release-assets.githubusercontent.com/a%2Fb/file',
+        ),
+        isFalse,
+      );
+      expect(
+        isAllowedGitHubDownloadRedirectUrl(
+          'https://release-assets.githubusercontent.com/a%5Cb/file',
+        ),
+        isFalse,
+      );
+      expect(
+        isAllowedGitHubDownloadRedirectUrl(
+          'https://release-assets.githubusercontent.com/',
+        ),
+        isFalse,
+      );
+      expect(
+        isAllowedGitHubDownloadRedirectUrl(
+          'https://release-assets.githubusercontent.com/dir/',
+        ),
+        isFalse,
+      );
+      expect(
+        isAllowedGitHubDownloadRedirectUrl(
+          'https://release-assets.githubusercontent.com:8443/a/b',
+        ),
+        isFalse,
+      );
+      expect(
+        isAllowedGitHubDownloadRedirectUrl(
+          'https://release-assets.githubusercontent.com/a#%2e%2e?x=1',
+        ),
+        isTrue,
+      );
+      expect(
+        isAllowedGitHubDownloadRedirectUrl(
+          'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.10/SHA256SUMS.txt?rsct=application%2Foctet-stream',
+        ),
+        isTrue,
+      );
+      expect(
+        isAllowedGitHubDownloadRedirectUrl(
+          'https://github.com/AlirezaDelkhahi/delfan/releases/download/%2e%2e/SHA256SUMS.txt?rsct=application%2Foctet-stream',
+        ),
+        isFalse,
+      );
+    });
+
+    test('follows realistic GitHub 302 redirect with percent-encoded query params', () async {
+      final tmpDir = Directory.systemTemp.createTempSync('delfan_upd_redir_');
+      addTearDown(() {
+        if (tmpDir.existsSync()) tmpDir.deleteSync(recursive: true);
+      });
+      final appImage = File(p.join(tmpDir.path, 'Delfan.AppImage'))
+        ..writeAsBytesSync(const <int>[1, 2, 3]);
+      final payloadBytes = Uint8List.fromList(utf8.encode('fake-appimage-v108'));
+      final checksumText =
+          '${_sha256Hex(payloadBytes)}  Delfan-Linux-x86_64.AppImage\n';
+      var redirectFollowed = false;
+
+      final client = _StreamingFakeClient((request) async {
+        final url = request.url.toString();
+        if (url.endsWith('/SHA256SUMS.txt')) {
+          return http.StreamedResponse(
+            Stream<List<int>>.value(utf8.encode(checksumText)),
+            200,
+          );
+        }
+        if (url.endsWith('/Delfan-Linux-x86_64.AppImage')) {
+          return http.StreamedResponse(
+            const Stream<List<int>>.empty(),
+            302,
+            headers: const {
+              'location':
+                  'https://release-assets.githubusercontent.com/github-production-release-asset/1467440743/abc?rsct=application%2Foctet-stream&sig=%2B8sjpkmr3Vf%2F%2BwIMK%3D',
+            },
+          );
+        }
+        if (request.url.host == 'release-assets.githubusercontent.com') {
+          redirectFollowed = true;
+          return http.StreamedResponse(
+            Stream<List<int>>.value(payloadBytes),
+            200,
+            contentLength: payloadBytes.length,
+          );
+        }
+        return http.StreamedResponse(const Stream<List<int>>.empty(), 404);
+      });
+
+      final updater = DesktopAppUpdater(
+        installTarget: DesktopInstallTarget(
+          kind: DesktopInstallKind.linuxAppImage,
+          installPath: appImage.path,
+          executableName: appImage.path,
+        ),
+        httpClient: client,
+        tempRoot: tmpDir,
+        detachedProcessStarter: (_, _, {environment, includeParentEnvironment = true, workingDirectory}) async {},
+        exitApp: (_) {},
+      );
+
+      await updater.downloadAndInstall(
+        _sampleUpdate(
+          assetName: 'Delfan-Linux-x86_64.AppImage',
+          assetUrl:
+              'https://github.com/AlirezaDelkhahi/delfan/releases/download/v1.0.8/Delfan-Linux-x86_64.AppImage',
+          sizeBytes: payloadBytes.length,
+        ),
+        onProgress: (_) {},
+        cancelToken: UpdateCancellationToken(),
+      );
+      expect(redirectFollowed, isTrue);
     });
 
     test('validateTarVerboseLine enforces safe entry types and link targets', () {

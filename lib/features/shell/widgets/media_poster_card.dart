@@ -36,8 +36,15 @@ class MediaPosterCard extends StatelessWidget {
       child: Container(
         decoration: BoxDecoration(
           color: DelfanColors.card,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: DelfanColors.border),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: DelfanColors.glassBorder),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x38000000),
+              blurRadius: 14,
+              offset: Offset(0, 6),
+            ),
+          ],
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -67,11 +74,11 @@ class MediaPosterCard extends StatelessWidget {
                             vertical: 3,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.78),
-                            borderRadius: BorderRadius.circular(6),
+                            color: const Color(0xC707090E),
+                            borderRadius: BorderRadius.circular(999),
                             border: Border.all(
                               color: DelfanColors.accentAmber.withValues(
-                                alpha: 0.5,
+                                alpha: 0.45,
                               ),
                             ),
                           ),
@@ -80,14 +87,14 @@ class MediaPosterCard extends StatelessWidget {
                             children: [
                               const Icon(
                                 Icons.star_rounded,
-                                size: 13,
+                                size: 12,
                                 color: DelfanColors.accentAmber,
                               ),
                               const SizedBox(width: 3),
                               Text(
                                 item.imdb,
                                 style: const TextStyle(
-                                  fontSize: 11,
+                                  fontSize: 10.5,
                                   fontWeight: FontWeight.w700,
                                   color: DelfanColors.accentAmber,
                                 ),
@@ -97,16 +104,21 @@ class MediaPosterCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                  // Sibling non-nested favorite & library buttons
+                  // Sibling non-nested favorite & library frosted micro-pills
                   PositionedDirectional(
                     top: 6,
                     end: 6,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Material(
-                          color: Colors.black.withValues(alpha: 0.65),
-                          shape: const CircleBorder(),
+                        Container(
+                          decoration: BoxDecoration(
+                            color: const Color(0xA607090E),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: const Color(0x28FFFFFF),
+                            ),
+                          ),
                           child: IconButton(
                             key: ValueKey('card_fav_${item.videoId}'),
                             constraints: const BoxConstraints(
@@ -114,7 +126,7 @@ class MediaPosterCard extends StatelessWidget {
                               minHeight: 32,
                             ),
                             padding: const EdgeInsets.all(5),
-                            iconSize: 17,
+                            iconSize: 16,
                             onPressed: onToggleFavorite,
                             icon: Icon(
                               isFavorite
@@ -122,15 +134,20 @@ class MediaPosterCard extends StatelessWidget {
                                   : Icons.favorite_border_rounded,
                               color: isFavorite
                                   ? DelfanColors.accentCrimson
-                                  : Colors.white70,
+                                  : Colors.white.withValues(alpha: 0.85),
                             ),
                           ),
                         ),
                         if (onToggleSaved != null) ...[
-                          const SizedBox(height: 4),
-                          Material(
-                            color: Colors.black.withValues(alpha: 0.65),
-                            shape: const CircleBorder(),
+                          const SizedBox(height: 5),
+                          Container(
+                            decoration: BoxDecoration(
+                              color: const Color(0xA607090E),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: const Color(0x28FFFFFF),
+                              ),
+                            ),
                             child: IconButton(
                               key: ValueKey('card_save_${item.videoId}'),
                               constraints: const BoxConstraints(
@@ -138,7 +155,7 @@ class MediaPosterCard extends StatelessWidget {
                                 minHeight: 32,
                               ),
                               padding: const EdgeInsets.all(5),
-                              iconSize: 17,
+                              iconSize: 16,
                               onPressed: onToggleSaved,
                               icon: Icon(
                                 isSaved
@@ -146,7 +163,7 @@ class MediaPosterCard extends StatelessWidget {
                                     : Icons.bookmark_border_rounded,
                                 color: isSaved
                                     ? DelfanColors.accentAmber
-                                    : Colors.white70,
+                                    : Colors.white.withValues(alpha: 0.85),
                               ),
                             ),
                           ),
@@ -156,9 +173,9 @@ class MediaPosterCard extends StatelessWidget {
                   ),
                   if (progressLabel.isNotEmpty || isWatched)
                     PositionedDirectional(
-                      bottom: 6,
-                      start: 6,
-                      end: 6,
+                      bottom: 7,
+                      start: 7,
+                      end: 7,
                       child: Align(
                         alignment: AlignmentDirectional.bottomStart,
                         child: IgnorePointer(
@@ -169,18 +186,20 @@ class MediaPosterCard extends StatelessWidget {
                                   : 'card_watched_${item.videoId}',
                             ),
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
+                              horizontal: 8,
                               vertical: 3,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.78),
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(
-                                color: (progressLabel.isNotEmpty
-                                        ? DelfanColors.accentAmber
-                                        : DelfanColors.success)
-                                    .withValues(alpha: 0.6),
-                              ),
+                              color: progressLabel.isNotEmpty
+                                  ? const Color(0xCC07090E)
+                                  : const Color(0xE610B981),
+                              borderRadius: BorderRadius.circular(999),
+                              border: progressLabel.isNotEmpty
+                                  ? Border.all(
+                                      color: DelfanColors.accentAmber
+                                          .withValues(alpha: 0.6),
+                                    )
+                                  : null,
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -188,17 +207,17 @@ class MediaPosterCard extends StatelessWidget {
                                 Icon(
                                   progressLabel.isNotEmpty
                                       ? Icons.playlist_play_rounded
-                                      : Icons.check_circle_rounded,
+                                      : Icons.check_rounded,
                                   size: 13,
                                   color: progressLabel.isNotEmpty
                                       ? DelfanColors.accentAmber
-                                      : DelfanColors.success,
+                                      : const Color(0xFF042F1E),
                                 ),
                                 if ((progressLabel.isNotEmpty
                                         ? progressLabel
                                         : watchedLabel)
                                     .isNotEmpty) ...[
-                                  const SizedBox(width: 4),
+                                  const SizedBox(width: 3),
                                   Flexible(
                                     child: Text(
                                       progressLabel.isNotEmpty
@@ -207,11 +226,11 @@ class MediaPosterCard extends StatelessWidget {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w700,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w800,
                                         color: progressLabel.isNotEmpty
                                             ? DelfanColors.accentAmber
-                                            : DelfanColors.success,
+                                            : const Color(0xFF042F1E),
                                       ),
                                     ),
                                   ),
@@ -228,7 +247,7 @@ class MediaPosterCard extends StatelessWidget {
             InkWell(
               onTap: onTap,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 9),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -237,12 +256,12 @@ class MediaPosterCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 13,
+                        fontSize: 12.5,
                         fontWeight: FontWeight.w600,
                         color: DelfanColors.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 2),
                     Text(
                       item.year.isNotEmpty ? item.year : '—',
                       style: const TextStyle(
@@ -296,8 +315,8 @@ class _FallbackPoster extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Color(0xFF1E293B),
-            Color(0xFF0F172A),
+            Color(0xFF161E2E),
+            Color(0xFF0A0D16),
           ],
         ),
       ),

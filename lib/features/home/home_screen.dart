@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -6,6 +8,7 @@ import '../../core/api/models/search_query.dart';
 import '../../core/l10n/catalog_labels.dart';
 import '../../core/storage/history_store_interface.dart';
 import '../../core/theme/delfan_theme.dart';
+import '../../core/theme/obsidian_glass.dart';
 import '../shell/app_state_controller.dart';
 import '../shell/widgets/media_poster_card.dart';
 
@@ -59,10 +62,15 @@ class HomeScreen extends StatelessWidget {
     ];
     final heroItem = heroCandidates.isNotEmpty ? heroCandidates.first : null;
     final isCompact = MediaQuery.sizeOf(context).width < 600;
-    final sectionGap = isCompact ? 18.0 : 24.0;
+    final sectionGap = isCompact ? 14.0 : 24.0;
 
     return ListView(
-      padding: EdgeInsets.all(isCompact ? 16 : 24),
+      padding: EdgeInsets.fromLTRB(
+        isCompact ? 16 : 24,
+        isCompact ? 10 : 14,
+        isCompact ? 16 : 24,
+        (isCompact ? 12 : 28) + floatingBottomNavPadding(context),
+      ),
       children: [
         if (heroItem != null) ...[
           _HeroBanner(
@@ -217,118 +225,226 @@ class _HeroBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = context.read<AppStateController>().strings;
-    final posterWidth = isCompact ? 92.0 : 124.0;
-    final posterHeight = isCompact ? 136.0 : 180.0;
+    final posterWidth = isCompact ? 88.0 : 152.0;
+    final posterHeight = isCompact ? 130.0 : 224.0;
+    final radius = isCompact ? 20.0 : 24.0;
 
     return Container(
-      constraints: BoxConstraints(minHeight: isCompact ? 168 : 230),
+      constraints: BoxConstraints(minHeight: isCompact ? 168 : 300),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: DelfanColors.border),
-        gradient: const LinearGradient(
-          begin: AlignmentDirectional.centerStart,
-          end: AlignmentDirectional.centerEnd,
-          colors: [
-            Color(0xFF1A1E2E),
-            Color(0xFF10131C),
-          ],
-        ),
-      ),
-      padding: EdgeInsets.all(isCompact ? 16 : 24),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: DelfanColors.accentAmber.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    strings.featuredSection,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: DelfanColors.accentAmber,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  item.title,
-                  maxLines: isCompact ? 2 : 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: isCompact ? 20 : 26,
-                    fontWeight: FontWeight.w800,
-                    color: DelfanColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  [
-                    if (item.year.isNotEmpty) item.year,
-                    if (item.imdb.isNotEmpty) 'IMDb ${item.imdb}',
-                    if (homeMsg.isNotEmpty) homeMsg,
-                  ].join('  •  '),
-                  maxLines: isCompact ? 2 : 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: DelfanColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    FilledButton.icon(
-                      onPressed: onViewDetails,
-                      icon: const Icon(Icons.info_outline_rounded),
-                      label: Text(strings.viewDetails),
-                    ),
-                    OutlinedButton.icon(
-                      key: const ValueKey('home_surprise_btn'),
-                      onPressed: onSurpriseMe,
-                      icon: const Icon(Icons.casino_outlined),
-                      label: Text(strings.pickForMe),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: DelfanColors.glassBorder),
+        color: const Color(0xFF0C1019),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x55000000),
+            blurRadius: 28,
+            offset: Offset(0, 14),
           ),
-          if (item.thumbnailUrl.trim().isNotEmpty) ...[
-            SizedBox(width: isCompact ? 12 : 20),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: Image.network(
-                item.thumbnailUrl,
-                width: posterWidth,
-                height: posterHeight,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => Container(
-                  width: posterWidth,
-                  height: posterHeight,
-                  color: DelfanColors.card,
-                  alignment: Alignment.center,
-                  child: const Icon(
-                    Icons.movie_filter_rounded,
-                    color: DelfanColors.textMuted,
-                    size: 36,
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          if (item.thumbnailUrl.trim().isNotEmpty)
+            Positioned.fill(
+              child: RepaintBoundary(
+                child: ImageFiltered(
+                  imageFilter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                  child: Image.network(
+                    item.thumbnailUrl,
+                    fit: BoxFit.cover,
+                    cacheWidth: 640,
+                    color: const Color(0x85FFFFFF),
+                    colorBlendMode: BlendMode.modulate,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
                   ),
                 ),
               ),
             ),
-          ],
+          const Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: AlignmentDirectional.centerStart,
+                  end: AlignmentDirectional.centerEnd,
+                  colors: [
+                    Color(0xEB07090E),
+                    Color(0xA607090E),
+                    Color(0x5507090E),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color(0x3307090E),
+                    Color(0x1007090E),
+                    Color(0xD907090E),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.all(isCompact ? 14 : 28),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: DelfanColors.accentAmber.withValues(
+                            alpha: 0.16,
+                          ),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: DelfanColors.accentAmber.withValues(
+                              alpha: 0.4,
+                            ),
+                          ),
+                        ),
+                        child: Text(
+                          strings.featuredSection,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: DelfanColors.accentAmber,
+                          ),
+                        ),
+                      ),
+                      SizedBox(height: isCompact ? 6 : 14),
+                      Text(
+                        item.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: isCompact ? 20 : 34,
+                          height: 1.15,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.4,
+                          color: DelfanColors.textPrimary,
+                        ),
+                      ),
+                      SizedBox(height: isCompact ? 4 : 8),
+                      Text(
+                        [
+                          if (item.year.isNotEmpty) item.year,
+                          if (item.imdb.isNotEmpty) 'IMDb ${item.imdb}',
+                          if (homeMsg.isNotEmpty) homeMsg,
+                        ].join('  •  '),
+                        maxLines: isCompact ? 2 : 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: isCompact ? 11.5 : 13.5,
+                          color: DelfanColors.textSecondary,
+                        ),
+                      ),
+                      SizedBox(height: isCompact ? 10 : 20),
+                      Wrap(
+                        spacing: isCompact ? 8 : 10,
+                        runSpacing: isCompact ? 6 : 8,
+                        children: [
+                          FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: DelfanColors.canvas,
+                              minimumSize: Size(0, isCompact ? 36 : 44),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              padding: EdgeInsets.symmetric(
+                                horizontal: isCompact ? 14 : 20,
+                                vertical: isCompact ? 6 : 12,
+                              ),
+                              shape: const StadiumBorder(),
+                            ),
+                            onPressed: onViewDetails,
+                            icon: const Icon(Icons.info_outline_rounded, size: 17),
+                            label: Text(
+                              strings.viewDetails,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          OutlinedButton.icon(
+                            key: const ValueKey('home_surprise_btn'),
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: const Color(0x14FFFFFF),
+                              foregroundColor: DelfanColors.textPrimary,
+                              side: const BorderSide(
+                                color: Color(0x2EFFFFFF),
+                              ),
+                              minimumSize: Size(0, isCompact ? 36 : 44),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              padding: EdgeInsets.symmetric(
+                                horizontal: isCompact ? 12 : 18,
+                                vertical: isCompact ? 6 : 12,
+                              ),
+                              shape: const StadiumBorder(),
+                            ),
+                            onPressed: onSurpriseMe,
+                            icon: const Icon(
+                              Icons.casino_outlined,
+                              size: 17,
+                              color: DelfanColors.accentAmber,
+                            ),
+                            label: Text(strings.pickForMe),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                if (item.thumbnailUrl.trim().isNotEmpty) ...[
+                  SizedBox(width: isCompact ? 12 : 28),
+                  Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0x30FFFFFF)),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x70000000),
+                          blurRadius: 24,
+                          offset: Offset(0, 12),
+                        ),
+                      ],
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Image.network(
+                      item.thumbnailUrl,
+                      width: posterWidth,
+                      height: posterHeight,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => Container(
+                        width: posterWidth,
+                        height: posterHeight,
+                        color: DelfanColors.card,
+                        alignment: Alignment.center,
+                        child: const Icon(
+                          Icons.movie_filter_rounded,
+                          color: DelfanColors.textMuted,
+                          size: 36,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -524,94 +640,126 @@ class _ContinueWatchingShelf extends StatelessWidget {
               final entry = entries[index];
               final pct = (entry.progressFraction * 100).round();
               return Container(
-                width: isCompact ? 236 : 260,
+                width: isCompact ? 228 : 264,
                 decoration: BoxDecoration(
                   color: DelfanColors.card,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: DelfanColors.border),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: DelfanColors.glassBorder),
                 ),
+                clipBehavior: Clip.antiAlias,
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(16),
                   onTap: () => onResume(entry),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (entry.posterUrl.trim().isNotEmpty)
+                        Opacity(
+                          opacity: 0.24,
+                          child: Image.network(
+                            entry.posterUrl,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                          ),
+                        ),
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Color(0x6607090E),
+                              Color(0xDF07090E),
+                            ],
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Icon(
-                              Icons.play_circle_fill_rounded,
-                              color: DelfanColors.accentAmber,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                context
-                                    .read<AppStateController>()
-                                    .resolveDisplayTitle(
-                                      entry.mediaId,
-                                      entry.title,
+                            Row(
+                              children: [
+                                Container(
+                                  width: 28,
+                                  height: 28,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0x2EFFFFFF),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: const Color(0x45FFFFFF),
                                     ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: const Icon(
+                                    Icons.play_arrow_rounded,
+                                    color: Colors.white,
+                                    size: 18,
+                                  ),
                                 ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    context
+                                        .read<AppStateController>()
+                                        .resolveDisplayTitle(
+                                          entry.mediaId,
+                                          entry.title,
+                                        ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                                IconButton(
+                                  key: ValueKey(
+                                    'continue_watching_remove_${entry.mediaId}',
+                                  ),
+                                  tooltip: context
+                                      .read<AppStateController>()
+                                      .strings
+                                      .removeContinueWatching,
+                                  visualDensity: VisualDensity.compact,
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 24,
+                                    minHeight: 24,
+                                  ),
+                                  iconSize: 16,
+                                  onPressed: () => onRemove(entry.mediaId),
+                                  icon: const Icon(
+                                    Icons.close_rounded,
+                                    color: DelfanColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              [
+                                if (entry.seasonTitle.isNotEmpty)
+                                  entry.seasonTitle,
+                                if (entry.qualityLabel.isNotEmpty)
+                                  entry.qualityLabel,
+                                '$pct%',
+                              ].join(' • '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: DelfanColors.textSecondary,
                               ),
                             ),
-                            IconButton(
-                              key: ValueKey(
-                                'continue_watching_remove_${entry.mediaId}',
-                              ),
-                              tooltip: context
-                                  .read<AppStateController>()
-                                  .strings
-                                  .removeContinueWatching,
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                minWidth: 24,
-                                minHeight: 24,
-                              ),
-                              iconSize: 16,
-                              onPressed: () => onRemove(entry.mediaId),
-                              icon: const Icon(
-                                Icons.close_rounded,
-                                color: DelfanColors.textMuted,
-                              ),
-                            ),
+                            const Spacer(),
+                            ObsidianProgressBar(value: entry.progressFraction),
                           ],
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          [
-                            if (entry.seasonTitle.isNotEmpty) entry.seasonTitle,
-                            if (entry.qualityLabel.isNotEmpty)
-                              entry.qualityLabel,
-                            '$pct%',
-                          ].join(' • '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: DelfanColors.textSecondary,
-                          ),
-                        ),
-                        const Spacer(),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
-                          child: LinearProgressIndicator(
-                            value: entry.progressFraction,
-                            minHeight: 5,
-                            backgroundColor: DelfanColors.border,
-                            color: DelfanColors.accentAmber,
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               );
@@ -656,8 +804,11 @@ class _SectionHeader extends StatelessWidget {
         TextButton(
           key: ValueKey(seeAllKey),
           style: TextButton.styleFrom(
-            foregroundColor: DelfanColors.accentAmber,
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            foregroundColor: DelfanColors.textPrimary,
+            backgroundColor: const Color(0x14FFFFFF),
+            side: const BorderSide(color: DelfanColors.glassBorder),
+            shape: const StadiumBorder(),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             minimumSize: Size.zero,
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
@@ -668,12 +819,12 @@ class _SectionHeader extends StatelessWidget {
               Text(
                 seeAllLabel,
                 style: const TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 11.5,
                   fontWeight: FontWeight.w600,
                 ),
               ),
               const SizedBox(width: 2),
-              const Icon(Icons.chevron_right_rounded, size: 16),
+              const Icon(Icons.chevron_right_rounded, size: 15),
             ],
           ),
         ),
@@ -779,7 +930,10 @@ class _CollectionsSection extends StatelessWidget {
                 width: isCompact ? 200 : 240,
                 child: Material(
                   color: DelfanColors.card,
-                  borderRadius: BorderRadius.circular(12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: const BorderSide(color: DelfanColors.glassBorder),
+                  ),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
                     key: ValueKey('home_collection_${c.id}'),

@@ -18,9 +18,11 @@ bool isAllowedGitHubReleaseUrl(
   String repoSlug = githubRepoSlug,
 }) {
   final trimmed = rawUrl.trim();
-  if (trimmed.isEmpty ||
-      _unsafeUrlCharsRegex.hasMatch(trimmed) ||
-      _encodedTraversalRegex.hasMatch(trimmed)) {
+  if (trimmed.isEmpty || _unsafeUrlCharsRegex.hasMatch(trimmed)) {
+    return false;
+  }
+  final withoutQuery = trimmed.split(RegExp(r'[?#]')).first;
+  if (_encodedTraversalRegex.hasMatch(withoutQuery)) {
     return false;
   }
   final uri = Uri.tryParse(trimmed);

@@ -201,8 +201,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.isPersian, isFalse);
 
-      // Navigate to Settings and verify no account UI is shown and custom executable validation works
-      await tester.tap(find.text('Settings').first);
+      // Navigate to Settings via desktop top-bar gear button and verify no account UI is shown and custom executable validation works
+      await tester.tap(find.byKey(const ValueKey('desktop_settings_btn')));
       await tester.pumpAndSettle();
 
       expect(controller.currentSection, AppSection.settings);
@@ -236,4 +236,57 @@ void main() {
       );
     },
   );
+
+  testWidgets('Concept E desktop top bar fits 760..1120px in FA/EN and opens Search filters, tablet 680px clears floating dock', (
+    WidgetTester tester,
+  ) async {
+    final api = VitrinStubApi();
+    final cfgStore = InMemoryConfigStore();
+    final controller = AppStateController(
+      api: api,
+      configStore: cfgStore,
+      historyStore: InMemoryHistoryStore(),
+      externalPlayer: StubExternalPlayer(),
+    );
+    await controller.initialize();
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppStateController>.value(
+        value: controller,
+        child: const DelfanApp(),
+      ),
+    );
+
+    for (final width in const [760.0, 840.0, 900.0, 980.0, 1120.0]) {
+      tester.view.physicalSize = Size(width, 760);
+      tester.view.devicePixelRatio = 1.0;
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'FA width=$width');
+      expect(find.byKey(const ValueKey('desktop_top_nav_pill')), findsOneWidget);
+    }
+
+    // Open SearchScreen directly via the top-bar Filters tune button.
+    await tester.tap(find.byKey(const ValueKey('topbar_open_search_filters_btn')));
+    await tester.pumpAndSettle();
+    expect(controller.currentSection, AppSection.search);
+
+    // Switch to EN and re-verify widths.
+    await tester.tap(find.byKey(const ValueKey('topbar_locale_switch_btn')));
+    await tester.pumpAndSettle();
+    for (final width in const [760.0, 840.0, 900.0, 980.0, 1120.0]) {
+      tester.view.physicalSize = Size(width, 760);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'EN width=$width');
+    }
+
+    // Tablet 680px uses compact floating bottom nav with bottom clearance.
+    tester.view.physicalSize = const Size(680, 800);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('mobile_bottom_nav')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+  });
 }
